@@ -42,7 +42,7 @@ Por padrão, o servidor procura o pacote `@centralmacatuba/api` instalado no wor
 
 O pacote da SDK inclui esse arquivo na lista `files` do `package.json`, portanto o contrato é distribuído junto com a SDK no npm. **Não é necessário copiar o JSON para o projeto nem informar seu caminho manualmente.**
 
-Para habilitar essa descoberta, instale `@centralmacatuba/api` como dependência do workspace que será aberto no editor. O LSP resolve a entrada pública do pacote e localiza o contrato dentro da instalação, inclusive quando o gerenciador de pacotes utiliza diretórios internos, como o pnpm.
+Para habilitar essa descoberta, instale `@centralmacatuba/api` como dependência do workspace que será aberto no editor e use uma versão que inclua esse arquivo no pacote publicado. O LSP resolve a entrada pública do pacote e localiza o contrato dentro da instalação, inclusive quando o gerenciador de pacotes utiliza diretórios internos, como o pnpm.
 
 O servidor não baixa o contrato pela internet e não instala a SDK automaticamente.
 
@@ -74,7 +74,7 @@ Se o caminho explícito estiver configurado, mas o arquivo não existir ou for i
 
 Caminhos que escapem da raiz do workspace são rejeitados.
 
-Se a SDK não estiver instalada e nenhum caminho explícito tiver sido configurado, o servidor informará como instalar a dependência ou configurar um contrato local.
+Se a SDK não estiver instalada — ou se a versão instalada ainda não distribuir `openapi/openapi.json` — e nenhum caminho explícito tiver sido configurado, o servidor informará como atualizar a dependência ou configurar um contrato local.
 
 ## Formato de documentos HTTP
 
