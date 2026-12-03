@@ -32,7 +32,6 @@ let workspaceRoot: string | undefined;
 let openapiPath: string | undefined;
 let apiIndex: OpenApiIndex | undefined;
 let loadError: string | undefined;
-let loadedContractPath: string | undefined;
 
 interface ServerSettings {
   openapiPath?: string;
@@ -50,7 +49,6 @@ function isHttpDocument(uri: string, languageId: string): boolean {
 async function loadConfiguredContract(): Promise<void> {
   apiIndex = undefined;
   loadError = undefined;
-  loadedContractPath = undefined;
 
   if (!workspaceRoot) {
     loadError = "No file-based workspace is available. Open a local workspace or configure centralMacatuba.apiLsp.openapiPath.";
@@ -64,12 +62,11 @@ async function loadConfiguredContract(): Promise<void> {
 
       if (!contractPath) {
         throw new Error(
-          "The public OpenAPI contract was not found in the installed @centralmacatuba/api package. Install that SDK in the workspace or set centralMacatuba.apiLsp.openapiPath to a local OpenAPI JSON/YAML file."
+          "Could not find openapi/openapi.json in the installed @centralmacatuba/api package. Install or update the SDK to a version that ships this file, or set centralMacatuba.apiLsp.openapiPath to a local OpenAPI JSON/YAML file."
         );
       }
 
       apiIndex = await loadOpenApiIndex(contractPath);
-      loadedContractPath = contractPath;
       connection.console.info(
         `Loaded Central Macatuba OpenAPI ${apiIndex.version} from ${openapiPath ? "configured workspace file" : "installed SDK"}.`
       );
