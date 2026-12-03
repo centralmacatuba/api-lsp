@@ -4,6 +4,7 @@ import {
   TextDocuments,
   CompletionItemKind,
   DiagnosticSeverity,
+  SymbolKind,
   MarkupKind,
   type Diagnostic,
   ProposedFeatures,
@@ -57,7 +58,7 @@ async function loadConfiguredContract(): Promise<void> {
       // An explicit path always wins. If it is invalid, report that error instead
       // of silently switching to a different API contract.
       const contractPath = openapiPath
-        ? resolveWorkspaceFile(workspaceRoot, openapiPath)
+        ? await resolveWorkspaceFile(workspaceRoot, openapiPath)
         : await resolveInstalledSdkOpenApiPath(workspaceRoot);
 
       if (!contractPath) {
@@ -106,16 +107,50 @@ function validateDocument(document: TextDocument): void {
           message: `O caminho '${pathOnly}' não existe no documento OpenAPI público carregado.`,
           source: "centralmacatuba-api-lsp"
         });
-      } else if (!operations.some((operation) => operation.method === request.method)) {
-        diagnostics.push({
-          severity: DiagnosticSeverity.Warning,
-          range: {
-            start: { line: request.line, character: 0 },
-            end: { line: request.line, character: request.targetEnd }
-          },
-          message: `O método HTTP '${request.method.toUpperCase()}' não está definido para '${pathOnly}'.`,
-          source: "centralmacatuba-api-lsp"
-        });
+      } else {
+        const operation = operations.find((candidate) => candidate.method === request.method);
+        if (!operation) {
+          diagnostics.push({
+            severity: DiagnosticSeverity.Warning,
+            range: {
+              start: { line: request.line, character: 0 },
+              end: { line: request.line, character: request.targetEnd }
+            },
+            message: `O método HTTP '${request.method.toUpperCase()}' não está definido para '${pathOnly}'.`,
+            source: "centralmacatuba-api-lsp"
+          });
+          continue;
+        }
+
+        const queryText = request.target.includes("?") ? request.target.split("?", 2)[1]?.split("#", 1)[0] ?? "" : "";
+        const suppliedParameters = new Set(
+          queryText.split("&").filter(Boolean).map((part) => decodeURIComponent(part.split("=", 1)[0] ?? ""))
+        );
+        for (const parameter of operation.parameters) {
+          if (parameter.location !== "query" || !parameter.required || suppliedParameters.has(parameter.name)) continue;
+          diagnostics.push({
+            severity: DiagnosticSeverity.Warning,
+            range: {
+              start: { line: request.line, character: request.targetStart },
+              end: { line: request.line, character: request.targetEnd }
+            },
+            message: `O parâmetro de query obrigatório '${parameter.name}' está ausente para '${request.method.toUpperCase()} ${operation.path}'.`,
+            source: "centralmacatuba-api-lsp"
+          });
+        }
+
+        if (operation.deprecated) {
+          diagnostics.push({
+            severity: DiagnosticSeverity.Hint,
+            range: {
+              start: { line: request.line, character: request.targetStart },
+              end: { line: request.line, character: request.targetEnd }
+            },
+            message: `A operação '${request.method.toUpperCase()} ${operation.path}' está marcada como deprecated no OpenAPI.`,
+            source: "centralmacatuba-api-lsp",
+            tags: [1]
+          });
+        }
       }
     }
   }
@@ -138,7 +173,8 @@ connection.onInitialize((params) => {
     capabilities: {
       textDocumentSync: 2,
       completionProvider: { triggerCharacters: ["/", "?", "&"] },
-      hoverProvider: true
+      hoverProvider: true,
+      documentSymbolProvider: true
     },
     serverInfo: { name: "Central Macatuba API Language Server", version: "0.1.0" }
   };
@@ -197,7 +233,10 @@ connection.onHover((params) => {
       `**${operation.method.toUpperCase()} ${operation.path}**`,
       operation.summary,
       operation.description,
-      operation.operationId ? `ID da operação: \`${operation.operationId}\`` : undefined
+      operation.operationId ? `ID da operação: \`${operation.operationId}\`` : undefined,
+      operation.tags.length ? `Tags: ${operation.tags.join(", ")}` : undefined,
+      operation.deprecated ? "**Operação depreciada**" : undefined,
+      operation.responseStatuses.length ? `Respostas documentadas: ${operation.responseStatuses.join(", ")}` : undefined
     ].filter(Boolean).join("\n\n");
     return { contents: { kind: MarkupKind.Markdown, value: content } };
   }
@@ -205,6 +244,29 @@ connection.onHover((params) => {
     return { contents: { kind: MarkupKind.Markdown, value: "Este caminho existe no contrato OpenAPI público, mas o método HTTP informado não está definido para ele." } };
   }
   return null;
+});
+
+
+connection.onDocumentSymbol((params) => {
+  const document = documents.get(params.textDocument.uri);
+  if (!document || !isHttpDocument(document.uri, document.languageId)) return [];
+  const lines = document.getText().split(/\\r?\\n/);
+  return parseRequestLines(document.getText()).map((request) => {
+    const lineLength = lines[request.line]?.length ?? request.targetEnd;
+    return {
+      name: `${request.method.toUpperCase()} ${requestPath(request.target)}`,
+      detail: request.target,
+      kind: SymbolKind.Function,
+      range: {
+        start: { line: request.line, character: 0 },
+        end: { line: request.line, character: lineLength }
+      },
+      selectionRange: {
+        start: { line: request.line, character: request.targetStart },
+        end: { line: request.line, character: request.targetEnd }
+      }
+    };
+  });
 });
 
 documents.listen(connection);
