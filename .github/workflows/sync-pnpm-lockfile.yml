@@ -1,7 +1,10 @@
 name: Sync pnpm lockfile
 
 on:
-  # Execução manual; evita consumo automático de Actions.
+  # Execução pontual na branch de desenvolvimento para sincronizar o lockfile.
+  push:
+    branches:
+      - feat/openapi-lsp-foundation
   workflow_dispatch:
 
 permissions:
