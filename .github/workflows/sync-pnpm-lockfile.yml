@@ -1,10 +1,7 @@
 name: Sync pnpm lockfile
 
 on:
-  # Disparo pontual para validar o lockfile após a correção do override.
-  push:
-    branches:
-      - feat/openapi-lsp-foundation
+  # Execução manual; evita consumo automático de Actions.
   workflow_dispatch:
 
 permissions:
