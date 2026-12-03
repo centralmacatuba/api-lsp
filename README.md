@@ -1,8 +1,8 @@
 # Central Macatuba API Language Server
 
-Servidor independente do **Language Server Protocol (LSP)** que oferece recursos de inteligência estática, baseados no OpenAPI, para trabalhar com a API pública da Central Macatuba em editores e ferramentas compatíveis.
+Servidor independente do **Language Server Protocol (LSP)** que oferece inteligência estática sobre contratos OpenAPI e declarações públicas de SDKs instaladas em workspaces.
 
-Ele complementa as ferramentas de linguagem JavaScript/TypeScript do editor; não substitui o TypeScript Language Server.
+Ele complementa as ferramentas de linguagem do editor; não substitui o TypeScript Language Server.
 
 ## Requisitos
 
@@ -22,132 +22,88 @@ pnpm build
 
 - Comunicação LSP por stdio.
 - Carregamento de documentos OpenAPI 3.x em JSON ou YAML.
-- Descoberta automática do contrato `openapi/openapi.json` no pacote instalado `@centralmacatuba/api`.
-- Configuração explícita para substituir o contrato descoberto automaticamente.
+- Configuração explícita de contrato OpenAPI local.
+- Descoberta opcional do contrato incluído no pacote público de SDK instalado.
 - Autocomplete de caminhos e documentação contextual (hover) em arquivos `.http` e `.rest`.
-- Correspondência de caminhos concretos com parâmetros definidos no OpenAPI, como `/api/avisos/{avisoId}`.
+- Correspondência de caminhos concretos com parâmetros de rota, como `/api/items/{itemId}`.
 - Suporte a caminhos relativos e URLs HTTP absolutas.
-- Autocomplete de parâmetros de query definidos no nível da rota ou da operação.
-- Exclusão de parâmetros de query que já foram informados na requisição.
+- Autocomplete de parâmetros de query definidos no nível da rota ou operação.
+- Exclusão de parâmetros de query já informados.
 - Diagnósticos para caminhos inexistentes e métodos HTTP não suportados.
-- Diagnósticos acionáveis quando o contrato não é encontrado ou é inválido, sem encerrar o servidor inesperadamente.
+- Diagnósticos acionáveis quando o contrato não é encontrado ou é inválido.
 
-A implementação é intencionalmente estática: não realiza chamadas à API de produção, não exige credenciais e não expõe endpoints privados.
+A implementação é estática: não realiza chamadas a APIs em execução, não exige credenciais e não executa código dos pacotes analisados.
 
 ## Contrato OpenAPI
 
-### Descoberta automática (padrão)
+### Caminho explícito
 
-Por padrão, o servidor procura o pacote `@centralmacatuba/api` instalado no workspace e localiza o arquivo `openapi/openapi.json` dentro dele.
-
-O pacote da SDK inclui esse arquivo na lista `files` do `package.json`, portanto o contrato é distribuído junto com a SDK no npm. **Não é necessário copiar o JSON para o projeto nem informar seu caminho manualmente.**
-
-Para habilitar essa descoberta, instale `@centralmacatuba/api` como dependência do workspace que será aberto no editor e use uma versão que inclua esse arquivo no pacote publicado. O LSP resolve a entrada pública do pacote e localiza o contrato dentro da instalação, inclusive quando o gerenciador de pacotes utiliza diretórios internos, como o pnpm.
-
-O servidor não baixa o contrato pela internet e não instala a SDK automaticamente.
-
-### Configuração explícita (opcional)
-
-Se quiser usar outro contrato — por exemplo, uma versão local, uma especificação de desenvolvimento ou um documento personalizado — configure:
-
-`centralMacatuba.apiLsp.openapiPath`
-
-O caminho deve ser relativo à raiz do workspace e tem prioridade sobre o contrato distribuído pela SDK.
-
-Exemplo de configuração no VS Code:
+Configure `centralMacatuba.apiLsp.openapiPath` com um caminho relativo à raiz do workspace:
 
 ```json
 {
-  "centralMacatuba.apiLsp.openapiPath": "./openapi/openapi.json"
+  "centralMacatuba.apiLsp.openapiPath": "./spec/openapi.json"
 }
 ```
 
-A mesma opção pode ser informada nas opções de inicialização do LSP:
+A mesma opção pode ser enviada em `initializationOptions.openapiPath`.
 
-```json
-{
-  "openapiPath": "./openapi/openapi.json"
-}
-```
+O caminho explícito tem prioridade sobre a descoberta automática. Caminhos que escapem da raiz do workspace são rejeitados. Se o caminho configurado estiver ausente ou inválido, o servidor apresenta o erro em vez de trocar silenciosamente de contrato.
 
-Se o caminho explícito estiver configurado, mas o arquivo não existir ou for inválido, o servidor apresentará o erro em vez de trocar silenciosamente para outro contrato. Para voltar à descoberta automática, remova a configuração `openapiPath`.
+### Descoberta de SDK
 
-Caminhos que escapem da raiz do workspace são rejeitados.
+Quando não há caminho explícito, o servidor pode localizar o contrato distribuído dentro do pacote público de SDK instalado no workspace. A descoberta usa a resolução de módulos e a leitura do manifesto do pacote; não importa subpaths não exportados, não executa código da SDK e não baixa arquivos pela rede.
 
-Se a SDK não estiver instalada — ou se a versão instalada ainda não distribuir `openapi/openapi.json` — e nenhum caminho explícito tiver sido configurado, o servidor informará como atualizar a dependência ou configurar um contrato local.
+Se o pacote instalado não distribuir um contrato, configure um arquivo OpenAPI local. O LSP não instala dependências nem busca especificações automaticamente.
 
-## Formato de documentos HTTP
+## Formato HTTP
 
-A primeira versão reconhece linhas de requisição em arquivos `.http` e `.rest`, por exemplo:
+A primeira versão reconhece linhas de requisição em arquivos `.http` e `.rest`:
 
 ```http
-GET /api/tempo/verificar?cidade=Macatuba
-GET /api/avisos/123
+GET /api/items?limit=10
+GET https://api.example.test/api/items/123
 ```
 
-O autocomplete e o hover utilizam os caminhos e as operações presentes no documento OpenAPI carregado.
+Autocomplete, hover e diagnósticos usam os caminhos e operações presentes no documento OpenAPI selecionado.
 
-A inteligência sobre namespaces e métodos da SDK em arquivos TypeScript ainda não está implementada. Essa funcionalidade será desenvolvida com base nas declarações públicas do pacote `@centralmacatuba/api`, sem duplicar manualmente o catálogo de endpoints.
+A inteligência de namespaces e métodos TypeScript da SDK, navegação avançada e code actions permanecem em desenvolvimento; não substituem o servidor de linguagem nativo do editor.
 
 ## Executáveis
-
-O pacote disponibiliza dois comandos para iniciar o mesmo servidor LSP por stdio:
 
 - `centralmacatuba-api-lsp`: executável principal.
 - `cm-api-lsp`: alias de compatibilidade.
 
+Ambos iniciam o mesmo servidor por stdio.
+
 ## Automação
 
-### Integração contínua
+### CI
 
-O workflow `CI` verifica:
+O workflow `CI` verifica typecheck, testes, build e conteúdo do pacote npm em Node.js 22 e 24. Executa em pushes e pull requests destinados à branch `principal` e também pode ser iniciado manualmente.
 
-- Typecheck.
-- Testes automatizados.
-- Build.
-- Conteúdo do pacote npm.
-
-A validação utiliza Node.js 22 e 24, é executada em pushes e pull requests destinados à branch `principal` e também pode ser iniciada manualmente.
-
-As GitHub Actions são fixadas em SHAs completos. As permissões são restritas, o checkout não mantém credenciais e execuções concorrentes anteriores podem ser canceladas.
+As GitHub Actions são fixadas em SHAs completos, com permissões mínimas e checkout sem persistência de credenciais.
 
 ### Sincronização do lockfile
 
-O workflow `Sync pnpm lockfile` pode ser executado manualmente em uma branch de trabalho. Ele:
-
-1. Gera ou atualiza `pnpm-lock.yaml` com pnpm 12.12.1.
-2. Valida a instalação com `--frozen-lockfile`.
-3. Audita as dependências.
-4. Executa typecheck, testes e build.
-5. Verifica o conteúdo do pacote npm.
-6. Cria um commit e envia o lockfile à própria branch somente quando houver alterações.
-
-O workflow não realiza commits diretamente na branch `principal`.
+O workflow manual `Sync pnpm lockfile` atualiza o lockfile em uma branch de trabalho, valida instalação congelada, executa auditoria, typecheck, testes e build e envia um commit somente quando o lockfile mudar. Não realiza commits diretamente na branch `principal`.
 
 ### Dependabot
 
 O Dependabot verifica semanalmente atualizações de dependências npm e GitHub Actions.
 
-## Segurança e limites
+## Segurança e privacidade
 
-- Não são necessárias chaves da API, credenciais do CM ID ou permissões do SOS.
-- O servidor utiliza somente metadados do contrato OpenAPI público local ou distribuído pela SDK.
-- Nenhuma requisição é enviada à API de produção.
-- A descoberta automática resolve arquivos locais; não baixa nem executa código da SDK.
-- A inteligência geral de TypeScript continua sob responsabilidade das ferramentas normais do editor.
-- A integração com APM é opcional e será documentada quando o fluxo de distribuição estiver estabilizado.
+- Não são necessárias chaves de API, tokens ou credenciais de identidade.
+- Nenhuma requisição é enviada a serviços de produção.
+- O LSP não acessa repositórios privados nem inclui código, configurações ou documentação de implementações privadas.
+- Apenas contratos locais selecionados pelo workspace e declarações públicas de pacotes instalados podem ser analisados.
+- O servidor não baixa nem executa código dos pacotes analisados.
+- Logs e diagnósticos não devem expor credenciais ou conteúdo sensível dos documentos.
+- A integração com APM, marketplaces e editores é opcional.
 
 ## Estado do projeto
 
-Implementação inicial em andamento.
+A fundação OpenAPI e HTTP está implementada. O projeto segue em evolução, com foco em validação estrutural, testes de integração LSP, inteligência derivada das declarações públicas da SDK, recursos avançados de linguagem e distribuição para editores.
 
-Ainda estão planejados:
-
-- Autocomplete e hover para namespaces e métodos da SDK em TypeScript.
-- Diagnósticos de compatibilidade entre SDK e OpenAPI.
-- Navegação para definições e referências.
-- Code actions e correções rápidas.
-- Testes de integração do ciclo de vida do protocolo LSP.
-- Pacotes de integração específicos para editores.
-
-Consulte o [plano de implementação](./PLAN.md) para acompanhar o escopo e o progresso.
+Consulte [PLAN.md](./PLAN.md) para o plano técnico e o estado das entregas.
