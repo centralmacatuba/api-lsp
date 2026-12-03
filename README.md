@@ -1,0 +1,69 @@
+# Central Macatuba API Language Server
+
+An independent Language Server Protocol (LSP) server that adds static, OpenAPI-backed intelligence for Central Macatuba API HTTP request documents. It complements—not replaces—the editor's TypeScript/JavaScript language server.
+
+## Requirements
+
+- Node.js 22 or newer
+- pnpm 12.12.1
+
+## Development
+
+```bash
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm build
+```
+
+## Current capabilities
+
+- LSP over stdio.
+- Loads a local OpenAPI 3.x JSON/YAML document.
+- HTTP request path completion and hover for `.http` and `.rest` documents.
+- Diagnostics for unknown API paths and unsupported HTTP methods.
+- Graceful handling of missing or invalid OpenAPI files.
+
+The first milestone is intentionally static. It does not call the production API, require API credentials, or expose private endpoints.
+
+## Configuration
+
+Configure the workspace setting `centralMacatuba.apiLsp.openapiPath` with a path to the public OpenAPI document, relative to the workspace root.
+
+Example VS Code settings:
+
+```json
+{
+  "centralMacatuba.apiLsp.openapiPath": "./openapi/openapi.json"
+}
+```
+
+The setting can also be supplied through LSP initialization options as `{ "openapiPath": "./openapi/openapi.json" }`.
+
+The server does not download a contract automatically. This keeps builds deterministic and avoids hidden network access. Paths configured outside the workspace are rejected.
+
+## Supported document format
+
+The initial implementation recognizes request lines in `.http` and `.rest` documents, for example:
+
+```http
+GET /api/tempo/verificar
+```
+
+Completion and hover use the paths and HTTP operations present in the configured OpenAPI document. The server does not yet provide SDK namespace completion in TypeScript; that is a planned follow-up based on the public `@centralmacatuba/api` declaration surface.
+
+## LSP launch
+
+The executable is `cm-api-lsp` and communicates over stdio. An editor integration must launch it as a child process and configure the OpenAPI path.
+
+## Security and boundaries
+
+- Static analysis only; no API keys, CM ID credentials or SOS permissions are needed.
+- Only the configured public OpenAPI document is used as endpoint metadata.
+- No production API requests are made.
+- The server complements the normal TypeScript language tooling.
+- APM integration is optional and will be documented after the executable contract stabilizes.
+
+## Status
+
+Early implementation. The SDK-aware TypeScript features, compatibility checks between SDK and OpenAPI, code actions, and editor-specific extension packages are not implemented yet.

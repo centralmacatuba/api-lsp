@@ -1,0 +1,36 @@
+{
+  "name": "@centralmacatuba/api-lsp",
+  "version": "0.1.0",
+  "description": "Language Server Protocol implementation with static intelligence for the Central Macatuba public API and SDK.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "cm-api-lsp": "./dist/server.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.12.1",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.12",
+    "yaml": "^2.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
