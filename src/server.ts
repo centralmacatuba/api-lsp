@@ -17,6 +17,7 @@ import {
   resolveWorkspaceFile,
   type OpenApiIndex
 } from "./openapi/index.js";
+import { getSdkCompletions, getSdkHover, loadSdkTypeIndex, type SdkTypeIndex } from "./sdk/intelligence.js";
 import {
   completePaths,
   completeQueryParameters,
@@ -33,10 +34,20 @@ const documents = new TextDocuments(TextDocument);
 let workspaceRoot: string | undefined;
 let openapiPath: string | undefined;
 let apiIndex: OpenApiIndex | undefined;
+let sdkIndex: SdkTypeIndex | undefined;
 let loadError: string | undefined;
 
 interface ServerSettings {
   openapiPath?: string;
+}
+
+function isTypeScriptDocument(uri: string, languageId: string): boolean {
+  if (["typescript", "typescriptreact", "javascript", "javascriptreact"].includes(languageId)) return true;
+  try {
+    return /\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(new URL(uri).pathname);
+  } catch {
+    return false;
+  }
 }
 
 function isHttpDocument(uri: string, languageId: string): boolean {
@@ -50,11 +61,21 @@ function isHttpDocument(uri: string, languageId: string): boolean {
 
 async function loadConfiguredContract(): Promise<void> {
   apiIndex = undefined;
+  sdkIndex = undefined;
   loadError = undefined;
 
   if (!workspaceRoot) {
     loadError = "No file-based workspace is available. Open a local workspace or configure centralMacatuba.apiLsp.openapiPath.";
   } else {
+    try {
+      sdkIndex = await loadSdkTypeIndex(workspaceRoot);
+      if (sdkIndex) {
+        connection.console.info("Loaded public @centralmacatuba/api TypeScript declarations for SDK completions.");
+      }
+    } catch (error) {
+      connection.console.warn(`Unable to inspect public SDK declarations: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
     try {
       // An explicit path always wins. If it is invalid, report that error instead
       // of silently switching to a different API contract.
@@ -171,7 +192,7 @@ connection.onInitialize((params) => {
   return {
     capabilities: {
       textDocumentSync: 2,
-      completionProvider: { triggerCharacters: ["/", "?", "&"] },
+      completionProvider: { triggerCharacters: ["/", "?", "&", "."] },
       hoverProvider: true,
       documentSymbolProvider: true
     },
@@ -198,7 +219,20 @@ documents.onDidClose(({ document }) => connection.sendDiagnostics({ uri: documen
 
 connection.onCompletion((params) => {
   const document = documents.get(params.textDocument.uri);
-  if (!document || !apiIndex || !isHttpDocument(document.uri, document.languageId)) return [];
+  if (!document) return [];
+  if (sdkIndex && isTypeScriptDocument(document.uri, document.languageId)) {
+    return getSdkCompletions(sdkIndex, document.getText(), document.offsetAt(params.position)).map((member) => ({
+      label: member.name,
+      kind: member.kind === "method"
+        ? CompletionItemKind.Method
+        : member.kind === "namespace" ? CompletionItemKind.Module : CompletionItemKind.Property,
+      detail: member.type,
+      documentation: member.documentation,
+      deprecated: member.deprecated,
+      sortText: `${member.deprecated ? "1" : "0"}:${member.name}`
+    }));
+  }
+  if (!apiIndex || !isHttpDocument(document.uri, document.languageId)) return [];
   const request = getRequestAtPosition(document.getText(), params.position);
   if (!request || params.position.character < request.targetStart) return [];
   const prefix = request.target.slice(0, Math.max(0, params.position.character - request.targetStart));
@@ -223,7 +257,19 @@ connection.onCompletion((params) => {
 
 connection.onHover((params) => {
   const document = documents.get(params.textDocument.uri);
-  if (!document || !apiIndex || !isHttpDocument(document.uri, document.languageId)) return null;
+  if (!document) return null;
+  if (sdkIndex && isTypeScriptDocument(document.uri, document.languageId)) {
+    const member = getSdkHover(sdkIndex, document.getText(), document.offsetAt(params.position));
+    if (!member) return null;
+    const content = [
+      `**${member.name}**`,
+      `\`\`\`ts\n${member.type}\n\`\`\``,
+      member.documentation,
+      member.deprecated ? "**Deprecated**" : undefined
+    ].filter(Boolean).join("\n\n");
+    return { contents: { kind: MarkupKind.Markdown, value: content } };
+  }
+  if (!apiIndex || !isHttpDocument(document.uri, document.languageId)) return null;
   const request = getRequestAtPosition(document.getText(), params.position);
   if (!request) return null;
   const operation = findOperation(apiIndex, request.method, request.target);
