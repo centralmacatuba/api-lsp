@@ -36,7 +36,7 @@ The LSP may inspect installed SDK declarations and a configured/local OpenAPI do
 - Tests: Vitest, including protocol-level tests.
 - Build: tsup.
 - CI: GitHub Actions with actions pinned to full commit SHAs, least-privilege permissions and no unnecessary publishing credentials.
-- Distribution target: npm package `@centralmacatuba/api-lsp`, executable `cm-api-lsp`.
+- Distribution target: npm package `@centralmacatuba/api-lsp`, primary executable `centralmacatuba-api-lsp`, compatibility alias `cm-api-lsp`.
 
 Exact dependency versions must be selected and locked during implementation; do not invent an SDK version dependency until the SDK PR is merged and a package release is available.
 
