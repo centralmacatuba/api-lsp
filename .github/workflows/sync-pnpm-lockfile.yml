@@ -1,10 +1,7 @@
 name: Sync pnpm lockfile
 
 on:
-  # Disparo pontual para validar a inicialização stdio e a suíte completa.
-  push:
-    branches:
-      - feat/openapi-lsp-foundation
+  # Execução manual; evita consumo automático de Actions.
   workflow_dispatch:
 
 permissions:
