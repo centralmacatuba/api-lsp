@@ -1,7 +1,10 @@
 name: Sync pnpm lockfile
 
 on:
-  # Execução manual; a sincronização inicial foi disparada separadamente.
+  # Disparo pontual para validar o lockfile após a correção do override.
+  push:
+    branches:
+      - feat/openapi-lsp-foundation
   workflow_dispatch:
 
 permissions:
