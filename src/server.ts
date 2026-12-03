@@ -76,8 +76,8 @@ async function loadConfiguredContract(): Promise<void> {
     }
 
     try {
-      // An explicit path always wins. If it is invalid, report that error instead
-      // of silently switching to a different API contract.
+      // The contract is workspace-supplied only. Never fall back to package
+      // contents or remote sources when the configured file is missing or invalid.
       if (!openapiPath) {
         throw new Error("Set centralMacatuba.apiLsp.openapiPath to a local OpenAPI JSON/YAML file to enable HTTP contract features.");
       }
