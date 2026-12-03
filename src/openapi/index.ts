@@ -82,8 +82,9 @@ function parseParameters(value: unknown, context: string, document: unknown): Ap
         throw new Error(`Cyclic parameter reference '${reference}' in '${context}'.`);
       }
       references.add(reference);
-      resolved = { ...resolveLocalReference(document, reference, context), ...resolved };
-      delete resolved.$ref;
+      const siblings = { ...resolved };
+      delete siblings.$ref;
+      resolved = { ...resolveLocalReference(document, reference, context), ...siblings };
     }
     if (typeof resolved.name !== "string" || resolved.name.trim() === "" || typeof resolved.in !== "string") {
       throw new Error(`'${context}.parameters[${index}]' must declare a non-empty name and an 'in' location.`);
