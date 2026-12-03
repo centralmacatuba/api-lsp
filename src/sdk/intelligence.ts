@@ -225,7 +225,9 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
   if (!classDeclaration) return undefined;
 
   const checker = program.getTypeChecker();
-  const classType = checker.getTypeAtLocation(classDeclaration);
+  const classSymbol = checker.getSymbolAtLocation(classDeclaration.name!);
+  if (!classSymbol) return undefined;
+  const classType = checker.getDeclaredTypeOfSymbol(classSymbol);
   return {
     className: "CentralMacatubaSDK",
     members: buildMembers(ts, checker, checker.getPropertiesOfType(classType), 0, new Set()),
