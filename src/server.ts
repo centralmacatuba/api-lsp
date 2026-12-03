@@ -7,7 +7,7 @@ import {
   DiagnosticSeverity,
   MarkupKind,
   type Diagnostic
-} from "vscode-languageserver/node";
+} from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   loadOpenApiIndex,
