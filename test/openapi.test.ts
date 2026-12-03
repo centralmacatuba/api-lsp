@@ -83,16 +83,45 @@ describe("createOpenApiIndex", () => {
     })).toThrow(/malformed path parameter braces/);
   });
 
-  it("rejects malformed parameter definitions and unresolved parameter references", () => {
-    expect(() => createOpenApiIndex({
+  it("resolves local parameter references and rejects external references", () => {
+    const index = createOpenApiIndex({
       openapi: "3.1.2",
-      paths: { "/api/items": { get: { parameters: "invalid" } }
-    })).toThrow(/must be an array/);
+      components: {
+        parameters: {
+          ItemId: {
+            name: "itemId",
+            in: "path",
+            required: true,
+            description: "Identificador do item",
+            schema: { type: "string" }
+          }
+        }
+      },
+      paths: {
+        "/api/items/{itemId}": {
+          parameters: [{ $ref: "#/components/parameters/ItemId" }],
+          get: {}
+        }
+      }
+    });
+    expect(index.operations[0]?.parameters[0]).toMatchObject({
+      name: "itemId",
+      location: "path",
+      required: true,
+      description: "Identificador do item"
+    });
 
     expect(() => createOpenApiIndex({
       openapi: "3.1.2",
-      paths: { "/api/items": { get: { parameters: [{ $ref: "#/components/parameters/Limit" }] } } }
-    })).toThrow(/not supported yet/);
+      paths: { "/api/items": { get: { parameters: [{ $ref: "https://example.test/parameters.json#/Limit" }] } } }
+    })).toThrow(/External parameter reference/);
+  });
+
+  it("rejects malformed parameter definitions", () => {
+    expect(() => createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: { "/api/items": { get: { parameters: "invalid" } } }
+    })).toThrow(/must be an array/);
   });
 });
 
