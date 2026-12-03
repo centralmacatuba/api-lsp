@@ -1,4 +1,4 @@
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   createConnection,
   ProposedFeatures,
@@ -48,9 +48,7 @@ async function loadConfiguredContract(): Promise<void> {
     loadError = error instanceof Error ? error.message : String(error);
   }
   for (const document of documents.all()) {
-    if (isHttpDocument(document.uri, document.languageId)) {
-      validateDocument(document);
-    }
+    if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
   }
 }
 
@@ -97,10 +95,7 @@ function validateDocument(document: TextDocument): void {
 
 connection.onInitialize((params) => {
   const rootUri = params.rootUri ?? params.workspaceFolders?.[0]?.uri;
-  workspaceRoot = rootUri ? new URL(rootUri).pathname : undefined;
-  if (workspaceRoot && process.platform === "win32" && /^\/[A-Za-z]:/.test(workspaceRoot)) {
-    workspaceRoot = workspaceRoot.slice(1);
-  }
+  workspaceRoot = rootUri ? fileURLToPath(rootUri) : undefined;
   const options = params.initializationOptions as ServerSettings | undefined;
   openapiPath = options?.openapiPath;
   return {
