@@ -1,126 +1,137 @@
-# API Language Server — implementation plan
+# API Language Server — plano de implementação
 
-## 1. Purpose
+## 1. Objetivo
 
-Build `@centralmacatuba/api-lsp`, an independent Language Server Protocol (LSP) implementation that adds Central Macatuba API and SDK awareness to compatible editors and AI coding agents.
+Construir o `@centralmacatuba/api-lsp`, um servidor independente do Language Server Protocol (LSP) que ofereça inteligência contextual sobre a API e a SDK da Central Macatuba para editores e agentes de desenvolvimento compatíveis.
 
-The server complements the TypeScript/JavaScript language tooling; it does not replace the TypeScript Language Server, execute API requests, or expose private API operations.
+O servidor complementa as ferramentas de linguagem JavaScript/TypeScript; não substitui o TypeScript Language Server, não executa requisições à API e não expõe operações privadas.
 
-## 2. Sources of truth
+## 2. Fontes de verdade
 
-The implementation must not maintain a hand-written duplicate of SDK endpoint metadata.
+A implementação não deve manter um catálogo manual duplicado dos endpoints da SDK.
 
-1. **SDK:** `centralmacatuba/api-sdk`, initially evaluated on PR #1 branch `feat/sdk-inicial`. Its public package is `@centralmacatuba/api`. The SDK exposes typed resource namespaces through `createResources()` and derives request/response types from generated OpenAPI declarations.
-2. **OpenAPI:** the public OpenAPI 3.1.2 document maintained by `centralmacatuba/api`. It is authoritative for HTTP paths, methods, parameters, schemas, security and responses.
-3. **Documentation:** official API/SDK documentation, used for explanatory hover content and links.
+1. **SDK:** `centralmacatuba/api-sdk`, inicialmente analisada na branch do PR #1, `feat/sdk-inicial`. O pacote público é `@centralmacatuba/api`. A SDK expõe namespaces tipados por meio de `createResources()` e deriva tipos de requisição/resposta das declarações OpenAPI geradas.
+2. **OpenAPI:** documento público OpenAPI 3.1.2 mantido em `centralmacatuba/api`. É a fonte oficial de caminhos HTTP, métodos, parâmetros, schemas, segurança e respostas.
+3. **Documentação:** documentação oficial da API/SDK, utilizada para explicações no hover e links.
 
-The SDK package currently declares Node.js >=18, ESM/CJS exports and a generated `dist/index.d.ts`. The LSP is a separate executable and may use a newer Node.js baseline; its package must state that requirement explicitly.
+O `package.json` da SDK inclui `openapi/openapi.json` na lista `files`, portanto o contrato é distribuído junto com o pacote npm. A integração automática do LSP deve aproveitar esse arquivo quando a SDK estiver instalada, evitando exigir que o usuário copie ou informe manualmente o contrato. A configuração explícita continuará disponível para substituições e contratos locais.
 
-## 3. Repository boundaries
+A SDK declara Node.js >=18, exports ESM/CJS e declarações geradas em `dist/index.d.ts`. O LSP é um executável separado e pode exigir uma versão mais recente do Node.js; esse requisito deve ser documentado explicitamente.
 
-- `api`: API implementation and public OpenAPI contract.
-- `api-sdk`: official JavaScript/TypeScript client.
-- `api-lsp`: editor intelligence and static diagnostics.
-- Future MCP server: agent-callable tools, kept separate from LSP.
+## 3. Limites entre repositórios
 
-The LSP may inspect installed SDK declarations and a configured/local OpenAPI document. It must not import private SDK internals as a runtime contract or call production API endpoints to provide static language intelligence.
+- `api`: implementação da API e contrato OpenAPI público.
+- `api-sdk`: cliente oficial JavaScript/TypeScript.
+- `api-lsp`: inteligência de editor e diagnósticos estáticos.
+- Futuro servidor MCP: ferramentas executáveis para agentes, mantidas separadamente do LSP.
 
-## 4. Initial technology choices
+O LSP poderá inspecionar as declarações públicas da SDK instalada e o documento OpenAPI local ou distribuído pelo pacote. Não deve importar detalhes internos privados da SDK como contrato de runtime nem chamar endpoints de produção para fornecer inteligência estática.
 
-- TypeScript, ESM and Node.js 22 or newer.
+## 4. Tecnologias iniciais
+
+- TypeScript, ESM e Node.js 22 ou superior.
 - pnpm 12.12.1.
-- LSP implementation: `vscode-languageserver`.
-- Text document model: `vscode-languageserver-textdocument`.
-- SDK/type analysis: TypeScript Compiler API (planned; not yet implemented).
-- OpenAPI parsing: `yaml` parser with narrow structural validation for OpenAPI 3.x; formal Redocly validation remains a possible follow-up.
-- Tests: Vitest.
+- LSP: `vscode-languageserver`.
+- Modelo de documentos: `vscode-languageserver-textdocument`.
+- Análise de tipos/SDK: TypeScript Compiler API (planejada; ainda não implementada).
+- OpenAPI: parser `yaml` com validação estrutural restrita para OpenAPI 3.x; validação formal com Redocly pode ser avaliada posteriormente.
+- Testes: Vitest.
 - Build: tsup.
-- CI: GitHub Actions with actions pinned to full commit SHAs, least-privilege permissions and no unnecessary publishing credentials.
-- Distribution target: npm package `@centralmacatuba/api-lsp`, primary executable `centralmacatuba-api-lsp`, compatibility alias `cm-api-lsp`.
+- CI: GitHub Actions com Actions fixadas em SHAs completos, permissões mínimas e sem credenciais de publicação desnecessárias.
+- Distribuição: pacote npm `@centralmacatuba/api-lsp`, executável principal `centralmacatuba-api-lsp` e alias de compatibilidade `cm-api-lsp`.
 
-Exact dependency versions must be selected and locked during implementation; do not invent an SDK version dependency until the SDK PR is merged and a package release is available.
+As versões exatas das dependências devem ser selecionadas e travadas durante a implementação. Não adicionar dependência de uma versão da SDK que ainda não esteja publicada e disponível no registry.
 
-## 5. MVP scope
+## 5. Escopo do MVP
 
-1. Start an LSP process over stdio.
-2. Advertise and implement initialization, shutdown and exit lifecycle.
-3. Read workspace configuration, including an optional OpenAPI file path.
-4. Load and validate the configured public OpenAPI document without network access by default.
-5. Provide completion and hover for API paths in HTTP request documents (`.http` / `.rest`) based on loaded OpenAPI metadata.
-6. Provide query parameter completion from OpenAPI operation and path-level parameter definitions.
-7. Provide diagnostics for unknown HTTP methods/paths and malformed request targets where reliable.
-8. Publish clear diagnostics when the OpenAPI file is missing or invalid, without crashing the language server.
-9. Add unit tests for metadata loading, completion, hover and diagnostics.
-10. Document installation, configuration, supported capabilities, security boundaries and limitations.
+1. Iniciar um processo LSP por stdio.
+2. Implementar inicialização, encerramento e saída do protocolo.
+3. Ler configuração do workspace, incluindo caminho opcional para um arquivo OpenAPI.
+4. Carregar e validar o contrato OpenAPI público configurado, sem acesso à rede por padrão.
+5. Oferecer autocomplete e hover de caminhos da API em documentos HTTP (`.http` / `.rest`).
+6. Oferecer autocomplete de parâmetros de query definidos no nível da rota e da operação OpenAPI.
+7. Diagnosticar caminhos desconhecidos e métodos HTTP não suportados.
+8. Informar claramente quando o contrato OpenAPI estiver ausente ou inválido, sem encerrar o servidor inesperadamente.
+9. Adicionar testes unitários para carregamento de metadados, autocomplete, hover e diagnósticos.
+10. Documentar instalação, configuração, capacidades, limites de segurança e limitações.
 
-## 6. Follow-up scope
+## 6. Funcionalidades posteriores
 
-- TypeScript/JavaScript SDK-aware completion and hover, derived from the installed `@centralmacatuba/api` declaration surface and TypeScript type checker.
-- SDK/OpenAPI compatibility diagnostics (for example, methods present in one source but absent from the other).
-- Go-to-definition and references where stable source locations exist.
-- Code actions and quick fixes only when they can be generated safely.
-- JSON/YAML OpenAPI editing support.
-- Protocol-level lifecycle and client/server integration tests.
-- APM LSP registration and an Agent Marketplace package after the executable and installation story are stable.
+- Autocomplete e hover com reconhecimento da SDK em TypeScript/JavaScript, derivados das declarações públicas instaladas de `@centralmacatuba/api` e do TypeScript Type Checker.
+- Descoberta automática do `openapi/openapi.json` distribuído pela SDK, com prioridade para configuração explícita do usuário.
+- Diagnósticos de compatibilidade entre SDK e OpenAPI.
+- Ir para definição e localizar referências quando houver localizações estáveis.
+- Code actions e correções rápidas somente quando puderem ser geradas com segurança.
+- Suporte à edição de documentos OpenAPI em JSON/YAML.
+- Testes de ciclo de vida e integração cliente/servidor.
+- Registro do LSP no APM e publicação no Agent Marketplace depois que o executável e a instalação estiverem estáveis.
 
-## 7. Compatibility and safety requirements
+## 7. Compatibilidade e segurança
 
-- LSP is static tooling: no API key, CM ID token, SOS permission, or production request is needed.
-- Never suggest or expose secrets in completions, hover text, logs or diagnostics.
-- Never infer private endpoints from server internals; consume only the public OpenAPI contract and public SDK declarations.
-- Avoid duplicate diagnostics and handle document changes/cancellation.
-- Respect workspace boundaries and validate configured file paths.
-- Keep TypeScript language intelligence delegated to the editor's normal TypeScript tooling.
-- Keep the server usable independently of APM; APM is an optional distribution/configuration integration.
+- O LSP é uma ferramenta estática: não exige chave da API, token CM ID, permissão SOS nem requisição à produção.
+- Nunca sugerir ou expor segredos em autocomplete, hover, logs ou diagnósticos.
+- Nunca inferir endpoints privados a partir de detalhes internos do servidor; consumir somente o contrato OpenAPI público e as declarações públicas da SDK.
+- Evitar diagnósticos duplicados e tratar alterações/cancelamentos de documentos.
+- Respeitar os limites do workspace e validar caminhos de arquivos configurados.
+- Delegar a inteligência geral de TypeScript às ferramentas normais do editor.
+- Manter o servidor utilizável sem APM; APM é uma integração opcional de distribuição/configuração.
 
-## 8. Workflow strategy
+## 8. Estratégia de workflows
 
-Reviewed the workflows in `centralmacatuba/api-sdk` PR #1 (`feat/sdk-inicial`).
+Foram analisados os workflows de `centralmacatuba/api-sdk`, no PR #1 (`feat/sdk-inicial`).
 
-Adopted:
-- **CI:** Node.js 22/24 matrix, typecheck, unit tests, build and package-content validation; pinned action SHAs, read-only permissions, disabled checkout credential persistence, concurrency cancellation, and manual dispatch.
-- **Dependabot:** weekly npm and GitHub Actions dependency updates.
+Adotados e adaptados:
+- **CI:** matriz Node.js 22/24, typecheck, testes, build e validação do conteúdo do pacote; SHAs completos, permissões somente de leitura, checkout sem persistência de credenciais e cancelamento de execuções concorrentes.
+- **Dependabot:** atualizações semanais de dependências npm e GitHub Actions.
+- **Sync pnpm lockfile:** workflow manual para gerar/atualizar `pnpm-lock.yaml`, validar instalação congelada, auditar dependências, executar testes e build, e enviar um commit à branch de trabalho somente quando o lockfile mudar. A branch `principal` é protegida contra commits desse workflow.
 
-Intentionally not copied:
-- **Documentation deployment:** this repository does not have a VitePress site or GitHub Pages output yet.
-- **Live API integration:** the LSP is static and must not make production API requests during validation.
-- **Release workflow:** npm publishing, Changesets, OIDC and GitHub Packages are premature before the package surface and tests stabilize.
-- **Generated-file sync:** no generated source or documentation artifacts currently need synchronization.
+Não copiados:
+- **Publicação da documentação:** ainda não há site VitePress ou saída GitHub Pages neste repositório.
+- **Integração com API em execução:** o LSP é estático e não deve chamar a API de produção durante validações.
+- **Release:** publicação npm, Changesets, OIDC e GitHub Packages são prematuros antes da estabilização do pacote.
+- **Sincronização de arquivos gerados da SDK:** não há fontes geradas equivalentes neste repositório.
 
-Current CI bootstrap note: there is no committed `pnpm-lock.yaml` yet, so CI temporarily uses `pnpm install --no-frozen-lockfile` and disables package caching. Add a reviewed lockfile before enabling frozen installs, cache and dependency audit.
+O CI comum instala temporariamente com `pnpm install --no-frozen-lockfile` até que o lockfile seja criado e revisado. Depois da sincronização, o CI poderá ser alterado para instalação congelada e cache. A auditoria também deve ser acompanhada para evitar falhas por vulnerabilidades transitivas sem avaliação.
 
-## 9. Delivery sequence
+## 9. Sequência de entrega
 
-1. Commit this plan to the repository's default branch (`principal`).
-2. Create an implementation branch from that planning commit.
-3. Build the LSP foundation and first OpenAPI-backed HTTP features on the implementation branch.
-4. Add CI and dependency automation, then validate package build and tests.
-5. Review SDK PR #1 and the public OpenAPI contract again before implementing SDK declaration introspection.
-6. Do not open a pull request or merge without explicit authorization.
+1. Registrar este plano na branch principal (`principal`).
+2. Criar uma branch de implementação a partir do commit do planejamento.
+3. Construir a base LSP e os primeiros recursos OpenAPI na branch de implementação.
+4. Adicionar CI e automação de dependências e validar build/testes.
+5. Revisar novamente o PR #1 da SDK e o contrato OpenAPI público antes de implementar introspecção das declarações da SDK.
+6. Não abrir PR nem fazer merge sem autorização explícita.
 
-## 10. Implementation progress
+## 10. Progresso da implementação
 
-Completed in `feat/openapi-lsp-foundation`:
-- Initial stdio LSP server and local OpenAPI JSON/YAML loader.
-- HTTP request path completion, hover and diagnostics.
-- Matching of concrete request paths against OpenAPI path parameters.
-- Support for absolute HTTP request URLs as well as slash-prefixed paths.
-- Query parameter completion using OpenAPI path-level and operation-level definitions, with existing parameters filtered out.
-- Workspace configuration handling for a missing/non-file workspace and clearing the configured contract path.
-- Primary executable `centralmacatuba-api-lsp` and backward-compatible alias `cm-api-lsp`, both pointing to the same server entrypoint.
-- Unit tests for path templates, absolute URLs, query parameter completion and both executable names.
-- Pinned-SHA CI workflow and weekly Dependabot configuration.
+Concluído em `feat/openapi-lsp-foundation`:
+- Servidor LSP inicial por stdio e carregador local de OpenAPI JSON/YAML.
+- Autocomplete de caminhos HTTP, hover e diagnósticos.
+- Correspondência de caminhos concretos com parâmetros de rota OpenAPI.
+- Suporte a URLs HTTP absolutas e caminhos iniciados por barra.
+- Autocomplete de parâmetros de query do OpenAPI, incluindo parâmetros de rota e operação, sem repetir parâmetros já presentes.
+- Tratamento de workspace sem URI `file:` e limpeza da configuração do contrato.
+- Executável principal `centralmacatuba-api-lsp` e alias `cm-api-lsp`, apontando para a mesma entrada.
+- Testes para parâmetros de caminho, URLs absolutas, autocomplete de query e nomes dos executáveis.
+- Workflow CI com SHAs fixados.
+- Dependabot semanal.
+- Workflow manual de sincronização do pnpm lockfile, adaptado do workflow da SDK.
+- README traduzido para português brasileiro.
 
-Not yet validated in an installed dependency environment:
-- TypeScript typecheck, Vitest suite, tsup build and package tarball.
-- LSP lifecycle through a real client.
-- Frozen installation (lockfile not yet committed).
+Ainda não validado em ambiente com dependências instaladas:
+- Typecheck, suíte Vitest, build tsup e pacote npm.
+- Ciclo de vida LSP por meio de um cliente real.
+- Instalação congelada com o lockfile gerado.
 
-## 11. Acceptance criteria for the first implementation milestone
+Ainda não implementado:
+- Descoberta automática do OpenAPI incluído na SDK.
+- Inteligência TypeScript baseada nas declarações públicas da SDK.
 
-- A clean pnpm install and build succeed.
-- Unit tests cover the initial OpenAPI metadata and HTTP document features.
-- The executable starts over stdio and exits cleanly.
-- Missing/invalid OpenAPI input produces actionable diagnostics rather than a crash.
-- No production API requests or credentials are required.
-- No pull request is created as part of this milestone.
+## 11. Critérios de aceitação do primeiro marco
+
+- Instalação pnpm limpa e build bem-sucedido.
+- Testes cobrindo metadados OpenAPI e recursos de documentos HTTP.
+- Executável inicia por stdio e encerra corretamente.
+- Contrato ausente/inválido produz diagnóstico acionável em vez de crash.
+- Nenhuma requisição à API de produção ou credencial é necessária.
+- Nenhum PR é criado como parte deste marco.
