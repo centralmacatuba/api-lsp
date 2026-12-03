@@ -296,7 +296,7 @@ export function getSdkHover(index: SdkTypeIndex, text: string, offset: number): 
 
 export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, offset: number): string | undefined {
   if (!getSdkHover(index, text, offset)) return undefined;
-  const matcher = /(?<![\\w$])([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+)/g;
+  const matcher = /(?<![\w$])([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)/g;
   for (const match of text.matchAll(matcher)) {
     if (match.index === undefined) continue;
     const end = match.index + match[0].length;
@@ -306,8 +306,8 @@ export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, off
 }
 
 export function findSdkReferenceOffsets(text: string, expression: string): number[] {
-  const escaped = expression.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
-  const matcher = new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, "g");
+  const escaped = expression.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
+  const matcher = new RegExp(\`(?<![\\\\w$])\${escaped}(?![\\\\w$])\`, "g");
   return [...text.matchAll(matcher)].flatMap((match) => match.index === undefined ? [] : [match.index]);
 }
 
