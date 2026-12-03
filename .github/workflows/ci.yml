@@ -54,5 +54,8 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: LSP stdio integration
+        run: pnpm test:integration
+
       - name: Verify npm package contents
         run: pnpm pack --dry-run
