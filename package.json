@@ -21,7 +21,8 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integration": "vitest run test/lsp-integration.test.ts"
   },
   "dependencies": {
     "vscode-languageserver": "^9.0.1",
