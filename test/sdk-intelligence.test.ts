@@ -1,0 +1,111 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  getSdkCompletions,
+  getSdkHover,
+  loadSdkTypeIndex
+} from "../src/sdk/intelligence.js";
+
+const temporaryDirectories: string[] = [];
+
+async function createWorkspace(): Promise<string> {
+  const root = await mkdtemp(path.join(os.tmpdir(), "centralmacatuba-sdk-lsp-"));
+  temporaryDirectories.push(root);
+  return root;
+}
+
+async function installSdkFixture(workspace: string): Promise<void> {
+  const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
+  await mkdir(path.join(packageRoot, "dist"), { recursive: true });
+  await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
+    name: "@centralmacatuba/api",
+    type: "module",
+    types: "./dist/index.d.ts",
+    exports: {
+      ".": {
+        types: "./dist/index.d.ts",
+        import: "./dist/index.js",
+        require: "./dist/index.cjs"
+      }
+    }
+  }));
+  await writeFile(path.join(packageRoot, "dist", "index.js"), "export {};");
+  await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
+  await writeFile(path.join(packageRoot, "dist", "index.d.ts"), `
+    export declare class CentralMacatubaSDK {
+      readonly resources: {
+        avisos: {
+          /** Verifica os avisos públicos. */
+          verificar: () => Promise<{ ok: boolean }>;
+          /** Pesquisa avisos por termo. */
+          pesquisar: (query: { termo: string }) => Promise<unknown>;
+        };
+        tempo: {
+          verificar: () => Promise<unknown>;
+        };
+      };
+      readonly health: {
+        verificar: () => Promise<unknown>;
+      };
+    }
+  `);
+}
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) =>
+    rm(directory, { recursive: true, force: true })
+  ));
+});
+
+describe("public SDK declaration intelligence", () => {
+  it("loads public declarations and exposes namespace and method completions", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    const index = await loadSdkTypeIndex(workspace);
+    expect(index).toBeDefined();
+
+    const source = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+client.resources.`;
+    const completions = getSdkCompletions(index!, source, source.length);
+    expect(completions.map((member) => member.name)).toEqual(["avisos", "tempo"]);
+
+    const methodSource = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+client.resources.avisos.`;
+    const methods = getSdkCompletions(index!, methodSource, methodSource.length);
+    expect(methods.map((member) => member.name)).toEqual(["verificar", "pesquisar"]);
+    expect(methods.every((member) => member.kind === "method")).toBe(true);
+  });
+
+  it("provides method hover from declaration types and JSDoc", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    const index = await loadSdkTypeIndex(workspace);
+    const source = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+client.resources.avisos.verificar`;
+    const hover = getSdkHover(index!, source, source.length);
+    expect(hover).toMatchObject({
+      name: "verificar",
+      kind: "method",
+      documentation: "Verifica os avisos públicos."
+    });
+    expect(hover?.type).toContain("Promise");
+  });
+
+  it("does not offer SDK completions for unrelated variables", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    const index = await loadSdkTypeIndex(workspace);
+    const source = "const client = {}; client.";
+    expect(getSdkCompletions(index!, source, source.length)).toEqual([]);
+  });
+
+  it("returns undefined when the public SDK is not installed", async () => {
+    const workspace = await createWorkspace();
+    await expect(loadSdkTypeIndex(workspace)).resolves.toBeUndefined();
+  });
+});
