@@ -1,6 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { readFile, access } from "node:fs/promises";
+import { constants } from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { parse } from "yaml";
+
+export const SDK_PACKAGE_NAME = "@centralmacatuba/api";
+export const SDK_OPENAPI_RELATIVE_PATH = path.join("openapi", "openapi.json");
 
 export const HTTP_METHODS = [
   "get", "post", "put", "patch", "delete", "head", "options", "trace"
@@ -100,6 +105,45 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
 export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
   const source = await readFile(filePath, "utf8");
   return createOpenApiIndex(parse(source));
+}
+
+/**
+ * Resolve the OpenAPI file shipped inside the installed public SDK package.
+ * The package does not export the JSON as a subpath, so resolve its public
+ * package entry and walk upward to its package root instead of importing it.
+ */
+export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Promise<string | undefined> {
+  const requireFromWorkspace = createRequire(path.join(path.resolve(workspaceRoot), "__centralmacatuba_api_lsp__.cjs"));
+  let entryPoint: string;
+  try {
+    entryPoint = requireFromWorkspace.resolve(SDK_PACKAGE_NAME);
+  } catch {
+    return undefined;
+  }
+
+  let directory = path.dirname(entryPoint);
+  for (let depth = 0; depth < 8; depth += 1) {
+    const manifestPath = path.join(directory, "package.json");
+    try {
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { name?: unknown };
+      if (manifest.name === SDK_PACKAGE_NAME) {
+        const openapiPath = path.join(directory, SDK_OPENAPI_RELATIVE_PATH);
+        try {
+          await access(openapiPath, constants.R_OK);
+          return openapiPath;
+        } catch {
+          return undefined;
+        }
+      }
+    } catch {
+      // Continue walking: the resolved entry may live in a nested dist folder.
+    }
+
+    const parent = path.dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return undefined;
 }
 
 export function resolveWorkspaceFile(workspaceRoot: string, configuredPath: string): string {
