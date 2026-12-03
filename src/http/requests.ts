@@ -1,5 +1,5 @@
 import type { Position } from "vscode-languageserver";
-import type { ApiOperation, OpenApiIndex } from "../openapi/index.js";
+import type { ApiOperation, ApiParameter, OpenApiIndex } from "../openapi/index.js";
 
 const REQUEST_LINE = /^\s*([A-Za-z]+)\s+(\S*)/;
 const METHOD_PATTERN = /^[A-Za-z]+$/;
@@ -64,6 +64,26 @@ export function getOperationsForPath(index: OpenApiIndex, target: string): ApiOp
 
 export function completePaths(index: OpenApiIndex, prefix: string): ApiOperation[] {
   return index.operations.filter((operation) => operation.path.startsWith(prefix));
+}
+
+export function completeQueryParameters(index: OpenApiIndex, method: string, targetPrefix: string): ApiParameter[] {
+  const queryStart = targetPrefix.indexOf("?");
+  if (queryStart < 0) return [];
+  const operation = getOperationsForPath(index, targetPrefix)
+    .find((candidate) => candidate.method === method.toLowerCase());
+  if (!operation) return [];
+
+  const query = targetPrefix.slice(queryStart + 1).split("#", 1)[0] ?? "";
+  const parts = query.split("&");
+  const current = parts.at(-1) ?? "";
+  if (current.includes("=")) return [];
+
+  const used = new Set(parts.slice(0, -1).map((part) => part.split("=", 1)[0]));
+  return operation.parameters.filter((parameter) =>
+    parameter.location === "query" &&
+    !used.has(parameter.name) &&
+    parameter.name.startsWith(current)
+  );
 }
 
 export function findOperation(index: OpenApiIndex, method: string, target: string): ApiOperation | undefined {
