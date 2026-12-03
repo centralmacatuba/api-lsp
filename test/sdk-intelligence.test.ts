@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   getSdkCompletions,
   getSdkHover,
+  getSdkReferences,
   loadSdkTypeIndex,
   resolveInstalledSdkOpenApiPath
 } from "../src/sdk/intelligence.js";
@@ -108,6 +109,16 @@ client.resources.avisos.verificar`;
       documentation: "Verifica os avisos públicos."
     });
     expect(hover?.type).toContain("Promise");
+    expect(hover?.definition?.uri).toContain("/dist/index.d.ts");
+    expect(hover?.definition?.range.start.line).toBeGreaterThanOrEqual(0);
+
+    const referenceSource = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+client.resources.avisos.verificar();
+client.resources.avisos.verificar();
+`;
+    const referenceOffset = referenceSource.indexOf("verificar") + 2;
+    expect(getSdkReferences(index!, referenceSource, referenceOffset)).toHaveLength(2);
   });
 
   it("does not offer SDK completions for unrelated variables", async () => {
