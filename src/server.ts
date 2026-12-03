@@ -6,7 +6,7 @@ import {
   CompletionItemKind,
   DiagnosticSeverity,
   MarkupKind
-} from "vscode-languageserver/node.js";
+} from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   loadOpenApiIndex,
