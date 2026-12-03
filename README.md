@@ -13,10 +13,10 @@ Ele complementa as ferramentas de linguagem do editor; não substitui o TypeScri
 
 ```bash
 pnpm install
-pnpm test
-pnpm test:integration # depois de pnpm build
 pnpm typecheck
+pnpm test
 pnpm build
+pnpm test:integration
 ```
 
 ## Recursos implementados
