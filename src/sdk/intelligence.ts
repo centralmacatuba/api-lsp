@@ -181,6 +181,32 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
   return member && !Array.isArray(member) ? { members: member.members, member } : undefined;
 }
 
+export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Promise<string | undefined> {
+  const requireFromWorkspace = createRequire(path.join(path.resolve(workspaceRoot), "__centralmacatuba_api_lsp__.cjs"));
+  let sdkEntry: string;
+  try {
+    sdkEntry = requireFromWorkspace.resolve("@centralmacatuba/api");
+  } catch {
+    return undefined;
+  }
+
+  const packageRoot = await findPackageRoot(sdkEntry, "@centralmacatuba/api");
+  if (!packageRoot) return undefined;
+  const candidate = path.join(packageRoot, "openapi", "openapi.json");
+  let resolved: string;
+  try {
+    resolved = await realpath(candidate);
+  } catch {
+    return undefined;
+  }
+  if (!isInside(packageRoot, resolved)) {
+    throw new Error("The SDK OpenAPI contract must stay inside the installed public package.");
+  }
+  const info = await (await import("node:fs/promises")).stat(resolved);
+  if (!info.isFile()) return undefined;
+  return resolved;
+}
+
 export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIndex | undefined> {
   const requireFromWorkspace = createRequire(path.join(path.resolve(workspaceRoot), "__centralmacatuba_api_lsp__.cjs"));
   let sdkEntry: string;
