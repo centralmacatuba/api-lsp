@@ -23,6 +23,8 @@ pnpm build
 - HTTP request path completion and hover for `.http` and `.rest` documents.
 - Matches concrete request paths against OpenAPI path templates such as `/api/avisos/{avisoId}`.
 - Accepts relative paths and absolute request URLs.
+- Query parameter completion from operation-level and path-level OpenAPI parameters, including required/optional metadata and descriptions.
+- Omits query parameters already present in the request.
 - Diagnostics for unknown API paths and unsupported HTTP methods.
 - Graceful handling of missing or invalid OpenAPI files.
 
@@ -49,7 +51,7 @@ The server does not download a contract automatically. This keeps builds determi
 The initial implementation recognizes request lines in `.http` and `.rest` documents, for example:
 
 ```http
-GET /api/tempo/verificar
+GET /api/tempo/verificar?cidade=Macatuba
 GET /api/avisos/123
 ```
 
