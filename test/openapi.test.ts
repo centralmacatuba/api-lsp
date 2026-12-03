@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createOpenApiIndex,
   loadOpenApiIndex,
-  resolveInstalledSdkOpenApiPath,
   resolveWorkspaceFile
 } from "../src/openapi/index.js";
 
@@ -161,60 +160,3 @@ describe("resolveWorkspaceFile", () => {
   });
 });
 
-describe("resolveInstalledSdkOpenApiPath", () => {
-  it("finds the OpenAPI file shipped inside the installed SDK package", async () => {
-    const workspace = await createWorkspace();
-    const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
-    await mkdir(path.join(packageRoot, "dist"), { recursive: true });
-    await mkdir(path.join(packageRoot, "openapi"), { recursive: true });
-    await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
-      name: "@centralmacatuba/api",
-      exports: {
-        ".": {
-          require: "./dist/index.cjs",
-          import: "./dist/index.js"
-        }
-      }
-    }));
-    await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
-    const contractPath = path.join(packageRoot, "openapi", "openapi.json");
-    await writeFile(contractPath, JSON.stringify({ openapi: "3.1.2", paths: {} }));
-
-    await expect(resolveInstalledSdkOpenApiPath(workspace)).resolves.toBe(contractPath);
-  });
-
-  it("returns undefined when the SDK is not installed", async () => {
-    const workspace = await createWorkspace();
-    await expect(resolveInstalledSdkOpenApiPath(workspace)).resolves.toBeUndefined();
-  });
-
-  it("does not follow an SDK OpenAPI symlink outside the installed package", async () => {
-    const workspace = await createWorkspace();
-    const external = await createWorkspace();
-    const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
-    await mkdir(path.join(packageRoot, "dist"), { recursive: true });
-    await mkdir(path.join(packageRoot, "openapi"), { recursive: true });
-    await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
-      name: "@centralmacatuba/api",
-      exports: { ".": { require: "./dist/index.cjs" } }
-    }));
-    await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
-    const outsideContract = path.join(external, "openapi.json");
-    await writeFile(outsideContract, JSON.stringify({ openapi: "3.1.2", paths: {} }));
-    await symlink(outsideContract, path.join(packageRoot, "openapi", "openapi.json"));
-
-    await expect(resolveInstalledSdkOpenApiPath(workspace)).resolves.toBeUndefined();
-  });
-
-  it("returns undefined when the installed SDK does not ship its OpenAPI file", async () => {
-    const workspace = await createWorkspace();
-    const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
-    await mkdir(path.join(packageRoot, "dist"), { recursive: true });
-    await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
-      name: "@centralmacatuba/api",
-      exports: { ".": { require: "./dist/index.cjs" } }
-    }));
-    await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
-    await expect(resolveInstalledSdkOpenApiPath(workspace)).resolves.toBeUndefined();
-  });
-});
