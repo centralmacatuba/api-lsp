@@ -5,7 +5,8 @@ import {
   TextDocuments,
   CompletionItemKind,
   DiagnosticSeverity,
-  MarkupKind
+  MarkupKind,
+  type Diagnostic
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
@@ -16,8 +17,8 @@ import {
 import {
   completePaths,
   findOperation,
+  getOperationsForPath,
   getRequestAtPosition,
-  hasPath,
   parseRequestLines
 } from "./http/requests.js";
 
@@ -34,18 +35,32 @@ interface ServerSettings {
 }
 
 function isHttpDocument(uri: string, languageId: string): boolean {
-  return languageId === "http" || languageId === "rest" || /\.(http|rest)$/i.test(new URL(uri).pathname);
+  if (languageId === "http" || languageId === "rest") return true;
+  try {
+    return /\.(http|rest)$/i.test(new URL(uri).pathname);
+  } catch {
+    return false;
+  }
 }
 
 async function loadConfiguredContract(): Promise<void> {
   apiIndex = undefined;
   loadError = undefined;
-  if (!workspaceRoot || !openapiPath) return;
-  try {
-    const resolved = resolveWorkspaceFile(workspaceRoot, openapiPath);
-    apiIndex = await loadOpenApiIndex(resolved);
-  } catch (error) {
-    loadError = error instanceof Error ? error.message : String(error);
+  if (!openapiPath) {
+    for (const document of documents.all()) {
+      if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
+    }
+    return;
+  }
+  if (!workspaceRoot) {
+    loadError = "A file-based workspace root is required when openapiPath is configured.";
+  } else {
+    try {
+      const resolved = resolveWorkspaceFile(workspaceRoot, openapiPath);
+      apiIndex = await loadOpenApiIndex(resolved);
+    } catch (error) {
+      loadError = error instanceof Error ? error.message : String(error);
+    }
   }
   for (const document of documents.all()) {
     if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
@@ -54,20 +69,20 @@ async function loadConfiguredContract(): Promise<void> {
 
 function validateDocument(document: TextDocument): void {
   if (!isHttpDocument(document.uri, document.languageId)) return;
-  const diagnostics = [];
+  const diagnostics: Diagnostic[] = [];
   if (loadError) {
     diagnostics.push({
       severity: DiagnosticSeverity.Warning,
       range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
       message: `Central Macatuba OpenAPI contract unavailable: ${loadError}`,
-      source: "cm-api-lsp"
+      source: "centralmacatuba-api-lsp"
     });
   } else if (apiIndex) {
     for (const request of parseRequestLines(document.getText())) {
       const pathOnly = request.target.split(/[?#]/, 1)[0] ?? request.target;
-      if (!pathOnly.startsWith("/")) continue;
-      const operations = apiIndex.byPath.get(pathOnly);
-      if (!operations) {
+      if (!pathOnly.startsWith("/") && !/^https?:\/\//i.test(pathOnly)) continue;
+      const operations = getOperationsForPath(apiIndex, request.target);
+      if (operations.length === 0) {
         diagnostics.push({
           severity: DiagnosticSeverity.Warning,
           range: {
@@ -75,7 +90,7 @@ function validateDocument(document: TextDocument): void {
             end: { line: request.line, character: request.targetEnd }
           },
           message: `Path '${pathOnly}' is not present in the configured public OpenAPI document.`,
-          source: "cm-api-lsp"
+          source: "centralmacatuba-api-lsp"
         });
       } else if (!operations.some((operation) => operation.method === request.method)) {
         diagnostics.push({
@@ -85,7 +100,7 @@ function validateDocument(document: TextDocument): void {
             end: { line: request.line, character: request.targetEnd }
           },
           message: `HTTP method '${request.method.toUpperCase()}' is not defined for '${pathOnly}'.`,
-          source: "cm-api-lsp"
+          source: "centralmacatuba-api-lsp"
         });
       }
     }
@@ -95,7 +110,14 @@ function validateDocument(document: TextDocument): void {
 
 connection.onInitialize((params) => {
   const rootUri = params.rootUri ?? params.workspaceFolders?.[0]?.uri;
-  workspaceRoot = rootUri ? fileURLToPath(rootUri) : undefined;
+  if (rootUri) {
+    try {
+      const parsedRoot = new URL(rootUri);
+      if (parsedRoot.protocol === "file:") workspaceRoot = fileURLToPath(parsedRoot);
+    } catch {
+      workspaceRoot = undefined;
+    }
+  }
   const options = params.initializationOptions as ServerSettings | undefined;
   openapiPath = options?.openapiPath;
   return {
@@ -114,7 +136,10 @@ connection.onInitialized(async () => {
 
 connection.onDidChangeConfiguration(async (change) => {
   const settings = change.settings as { centralMacatuba?: { apiLsp?: ServerSettings } };
-  openapiPath = settings.centralMacatuba?.apiLsp?.openapiPath ?? openapiPath;
+  const apiSettings = settings.centralMacatuba?.apiLsp;
+  if (apiSettings && Object.prototype.hasOwnProperty.call(apiSettings, "openapiPath")) {
+    openapiPath = apiSettings.openapiPath;
+  }
   await loadConfiguredContract();
 });
 
@@ -133,7 +158,7 @@ connection.onCompletion((params) => {
     kind: CompletionItemKind.Reference,
     detail: operation.method.toUpperCase(),
     documentation: operation.summary ?? operation.description,
-    sortText: operation.path
+    sortText: `${operation.path}:${operation.method}`
   }));
 });
 
@@ -152,7 +177,7 @@ connection.onHover((params) => {
     ].filter(Boolean).join("\n\n");
     return { contents: { kind: MarkupKind.Markdown, value: content } };
   }
-  if (hasPath(apiIndex, request.target)) {
+  if (getOperationsForPath(apiIndex, request.target).length > 0) {
     return { contents: { kind: MarkupKind.Markdown, value: "This path exists in the public OpenAPI contract, but this HTTP method is not defined for it." } };
   }
   return null;
