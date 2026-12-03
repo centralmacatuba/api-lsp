@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
+    "centralmacatuba-api-lsp": "./dist/server.js",
     "cm-api-lsp": "./dist/server.js"
   },
   "files": [
