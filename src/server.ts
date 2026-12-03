@@ -4,6 +4,7 @@ import {
   TextDocuments,
   CompletionItemKind,
   DiagnosticSeverity,
+  DiagnosticTag,
   SymbolKind,
   MarkupKind,
   type Diagnostic,
@@ -123,9 +124,7 @@ function validateDocument(document: TextDocument): void {
         }
 
         const queryText = request.target.includes("?") ? request.target.split("?", 2)[1]?.split("#", 1)[0] ?? "" : "";
-        const suppliedParameters = new Set(
-          queryText.split("&").filter(Boolean).map((part) => decodeURIComponent(part.split("=", 1)[0] ?? ""))
-        );
+        const suppliedParameters = new Set([...new URLSearchParams(queryText).keys()]);
         for (const parameter of operation.parameters) {
           if (parameter.location !== "query" || !parameter.required || suppliedParameters.has(parameter.name)) continue;
           diagnostics.push({
@@ -148,7 +147,7 @@ function validateDocument(document: TextDocument): void {
             },
             message: `A operação '${request.method.toUpperCase()} ${operation.path}' está marcada como deprecated no OpenAPI.`,
             source: "centralmacatuba-api-lsp",
-            tags: [1]
+            tags: [DiagnosticTag.Deprecated]
           });
         }
       }
