@@ -16,7 +16,7 @@ export interface SdkTypeIndex {
   className: "CentralMacatubaSDK";
   members: SdkMember[];
   declarationPath: string;
-  typescript: typeof TypeScript;
+  typescript: typeof import("typescript");
 }
 
 function isInside(root: string, candidate: string): boolean {
@@ -66,11 +66,16 @@ function buildMembers(
     .filter((symbol) => !symbol.getName().startsWith("__"))
     .map((symbol): SdkMember => {
       const declaration = symbol.valueDeclaration ?? symbol.declarations?.[0];
-      const location = declaration ?? checker.getSymbolAtLocation;
-      const type = checker.getTypeOfSymbolAtLocation(
-        symbol,
-        declaration ?? (symbols[0]?.valueDeclaration ?? ({} as TypeScript.Node))
-      );
+      if (!declaration) {
+        return {
+          name: symbol.getName(),
+          kind: "property",
+          type: "unknown",
+          deprecated: false,
+          members: []
+        };
+      }
+      const type = checker.getTypeOfSymbolAtLocation(symbol, declaration);
       const signatures = type.getCallSignatures();
       const nextAncestors = new Set(ancestors);
       const recursive = nextAncestors.has(type);
