@@ -153,14 +153,15 @@ describe("LSP stdio integration", () => {
       send(child, { id: 3, method: "shutdown", params: null });
       const shutdown = await reader.waitFor((message) => message.id === 3);
       expect(shutdown.error).toBeUndefined();
-      send(child, { method: "exit" });
-      await new Promise<void>((resolve, reject) => {
+      const exitPromise = new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`LSP process did not exit. stderr: ${stderr}`)), 5_000);
         child.once("exit", () => {
           clearTimeout(timer);
           resolve();
         });
       });
+      send(child, { method: "exit" });
+      await exitPromise;
     } finally {
       if (!child.killed) child.kill();
     }
