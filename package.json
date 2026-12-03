@@ -20,7 +20,7 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --exclude test/lsp-integration.test.ts",
     "test:watch": "vitest",
     "test:integration": "vitest run test/lsp-integration.test.ts"
   },
