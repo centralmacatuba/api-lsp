@@ -50,7 +50,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Hover de operações.
 - Diagnósticos para caminhos desconhecidos, métodos não suportados, parâmetros de query obrigatórios ausentes e operações depreciadas.
 - Document Symbols para requisições em documentos HTTP.
-- Validação estrutural de caminhos e parâmetros OpenAPI, limite de 10 MiB por contrato e bloqueio de escapes por symlinks.
+- Validação estrutural de caminhos e parâmetros OpenAPI, resolução de `$ref` local para parâmetros, limite de 10 MiB por contrato e bloqueio de escapes por symlinks.
 - Teste de integração LSP por stdio cobrindo initialize, didOpen, diagnostics, documentSymbol, shutdown e exit.
 - Testes unitários para indexação OpenAPI, resolução de caminhos, descoberta do pacote e parsing HTTP.
 - CI para Node.js 22 e 24, typecheck, testes, build e inspeção do pacote.
