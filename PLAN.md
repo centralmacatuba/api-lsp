@@ -52,7 +52,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Document Symbols para requisições em documentos HTTP.
 - Validação estrutural de caminhos e parâmetros OpenAPI, resolução de `$ref` local para parâmetros, limite de 10 MiB por contrato e bloqueio de escapes por symlinks.
 - Teste de integração LSP por stdio cobrindo initialize, didOpen, diagnostics, documentSymbol, shutdown e exit.
-- Testes unitários para indexação OpenAPI, resolução de caminhos, descoberta do pacote e parsing HTTP.
+- Testes unitários para indexação OpenAPI, resolução de caminhos, descoberta do pacote, parsing HTTP e inteligência das declarações públicas da SDK.
 - CI para Node.js 22 e 24, typecheck, testes, build e inspeção do pacote.
 - Dependências auditadas e lockfile versionado.
 
@@ -68,11 +68,12 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 ### Marco 2 — sdk-intelligence
 
-- Inspecionar somente declarações públicas instaladas da SDK.
-- Completar namespaces e métodos a partir do TypeScript Type Checker.
-- Exibir assinaturas, parâmetros, tipos e documentação no hover.
-- Reconhecer aliases e imports sem exigir nomes de variáveis específicos.
-- Não duplicar manualmente métodos nem importar módulos internos não exportados.
+- [x] Inspecionar somente declarações públicas instaladas da SDK.
+- [x] Completar namespaces e métodos a partir do TypeScript Type Checker.
+- [x] Exibir assinaturas e documentação JSDoc no hover.
+- [x] Reconhecer aliases de import e variáveis instanciadas como `CentralMacatubaSDK`.
+- [x] Não duplicar manualmente métodos nem importar módulos internos não exportados.
+- [ ] Adicionar diagnósticos de incompatibilidade entre chamadas e tipos de SDK; manter a validação de tipos do TypeScript Language Server como autoridade.
 
 ### Marco 3 — advanced-language-features
 
@@ -122,6 +123,6 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 A base OpenAPI/HTTP foi endurecida com validação estrutural, limite de tamanho e proteção contra symlinks; foram adicionados diagnósticos de parâmetros obrigatórios/depreciação, Document Symbols e um teste LSP real por stdio. A execução de sincronização anterior do lockfile passou com auditoria sem vulnerabilidades conhecidas e 13 testes unitários aprovados.
 
-As novas alterações ainda precisam ser executadas pela CI em Node.js 22/24. A análise TypeScript das declarações públicas da SDK, navegação avançada e integração com editores permanecem como entregas posteriores; não foram declaradas concluídas.
+As novas alterações ainda precisam ser executadas pela CI em Node.js 22/24. A inteligência básica de namespaces/métodos da SDK foi adicionada usando declarações públicas e TypeScript Compiler API, com testes unitários. Diagnósticos de incompatibilidade, navegação avançada e integração com editores permanecem como entregas posteriores.
 
 Nenhuma publicação, PR ou merge faz parte deste plano sem autorização explícita.
