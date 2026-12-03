@@ -22,25 +22,37 @@ pnpm build
 
 - Comunicação LSP por stdio.
 - Carregamento de documentos OpenAPI 3.x em JSON ou YAML.
+- Descoberta automática do contrato `openapi/openapi.json` no pacote instalado `@centralmacatuba/api`.
+- Configuração explícita para substituir o contrato descoberto automaticamente.
 - Autocomplete de caminhos e documentação contextual (hover) em arquivos `.http` e `.rest`.
 - Correspondência de caminhos concretos com parâmetros definidos no OpenAPI, como `/api/avisos/{avisoId}`.
 - Suporte a caminhos relativos e URLs HTTP absolutas.
 - Autocomplete de parâmetros de query definidos no nível da rota ou da operação.
 - Exclusão de parâmetros de query que já foram informados na requisição.
 - Diagnósticos para caminhos inexistentes e métodos HTTP não suportados.
-- Tratamento de contratos OpenAPI ausentes ou inválidos sem encerrar o servidor inesperadamente.
+- Diagnósticos acionáveis quando o contrato não é encontrado ou é inválido, sem encerrar o servidor inesperadamente.
 
 A implementação é intencionalmente estática: não realiza chamadas à API de produção, não exige credenciais e não expõe endpoints privados.
 
 ## Contrato OpenAPI
 
-O servidor precisa de um documento OpenAPI público para fornecer autocomplete, hover e diagnósticos.
+### Descoberta automática (padrão)
 
-A configuração explícita está disponível pela opção de workspace:
+Por padrão, o servidor procura o pacote `@centralmacatuba/api` instalado no workspace e localiza o arquivo `openapi/openapi.json` dentro dele.
+
+O pacote da SDK inclui esse arquivo na lista `files` do `package.json`, portanto o contrato é distribuído junto com a SDK no npm. **Não é necessário copiar o JSON para o projeto nem informar seu caminho manualmente.**
+
+Para habilitar essa descoberta, instale `@centralmacatuba/api` como dependência do workspace que será aberto no editor. O LSP resolve a entrada pública do pacote e localiza o contrato dentro da instalação, inclusive quando o gerenciador de pacotes utiliza diretórios internos, como o pnpm.
+
+O servidor não baixa o contrato pela internet e não instala a SDK automaticamente.
+
+### Configuração explícita (opcional)
+
+Se quiser usar outro contrato — por exemplo, uma versão local, uma especificação de desenvolvimento ou um documento personalizado — configure:
 
 `centralMacatuba.apiLsp.openapiPath`
 
-O caminho deve ser relativo à raiz do workspace.
+O caminho deve ser relativo à raiz do workspace e tem prioridade sobre o contrato distribuído pela SDK.
 
 Exemplo de configuração no VS Code:
 
@@ -58,13 +70,11 @@ A mesma opção pode ser informada nas opções de inicialização do LSP:
 }
 ```
 
-O servidor não baixa contratos automaticamente. Isso mantém a análise previsível e evita acesso oculto à rede. Caminhos que escapem da raiz do workspace são rejeitados.
+Se o caminho explícito estiver configurado, mas o arquivo não existir ou for inválido, o servidor apresentará o erro em vez de trocar silenciosamente para outro contrato. Para voltar à descoberta automática, remova a configuração `openapiPath`.
 
-### Integração planejada com a SDK
+Caminhos que escapem da raiz do workspace são rejeitados.
 
-O pacote `@centralmacatuba/api` da Central Macatuba inclui `openapi/openapi.json` na lista de arquivos distribuídos pelo npm. A integração automática com esse contrato é planejada para evitar que o usuário tenha de copiar ou indicar manualmente o arquivo em instalações convencionais.
-
-Até que a descoberta automática esteja implementada e a versão da SDK esteja disponível no ambiente, use `centralMacatuba.apiLsp.openapiPath` para indicar o documento OpenAPI. A configuração explícita continuará disponível para substituir o contrato padrão.
+Se a SDK não estiver instalada e nenhum caminho explícito tiver sido configurado, o servidor informará como instalar a dependência ou configurar um contrato local.
 
 ## Formato de documentos HTTP
 
@@ -75,7 +85,7 @@ GET /api/tempo/verificar?cidade=Macatuba
 GET /api/avisos/123
 ```
 
-O autocomplete e o hover utilizam os caminhos e as operações presentes no documento OpenAPI configurado.
+O autocomplete e o hover utilizam os caminhos e as operações presentes no documento OpenAPI carregado.
 
 A inteligência sobre namespaces e métodos da SDK em arquivos TypeScript ainda não está implementada. Essa funcionalidade será desenvolvida com base nas declarações públicas do pacote `@centralmacatuba/api`, sem duplicar manualmente o catálogo de endpoints.
 
@@ -121,8 +131,9 @@ O Dependabot verifica semanalmente atualizações de dependências npm e GitHub 
 ## Segurança e limites
 
 - Não são necessárias chaves da API, credenciais do CM ID ou permissões do SOS.
-- O servidor utiliza metadados do contrato OpenAPI público configurado.
+- O servidor utiliza somente metadados do contrato OpenAPI público local ou distribuído pela SDK.
 - Nenhuma requisição é enviada à API de produção.
+- A descoberta automática resolve arquivos locais; não baixa nem executa código da SDK.
 - A inteligência geral de TypeScript continua sob responsabilidade das ferramentas normais do editor.
 - A integração com APM é opcional e será documentada quando o fluxo de distribuição estiver estabilizado.
 
@@ -132,7 +143,6 @@ Implementação inicial em andamento.
 
 Ainda estão planejados:
 
-- Descoberta automática do OpenAPI distribuído pela SDK.
 - Autocomplete e hover para namespaces e métodos da SDK em TypeScript.
 - Diagnósticos de compatibilidade entre SDK e OpenAPI.
 - Navegação para definições e referências.
