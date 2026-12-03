@@ -144,7 +144,7 @@ describe("resolveWorkspaceFile", () => {
   it("allows workspace-relative paths and rejects lexical traversal", async () => {
     const workspace = await createWorkspace();
     await expect(resolveWorkspaceFile(workspace, "spec/openapi.json"))
-      .resolves.toBe(path.join(workspace, "openapi", "openapi.json"));
+      .resolves.toBe(path.join(workspace, "spec", "openapi.json"));
     await expect(resolveWorkspaceFile(workspace, "../outside.json"))
       .rejects.toThrow(/inside the workspace/);
   });
