@@ -17,7 +17,7 @@ import {
   resolveWorkspaceFile,
   type OpenApiIndex
 } from "./openapi/index.js";
-import { getSdkCompletions, getSdkHover, getSdkReferences, loadSdkTypeIndex, resolveInstalledSdkOpenApiPath, type SdkTypeIndex } from "./sdk/intelligence.js";
+import { findSdkReferenceOffsets, getSdkCompletions, getSdkHover, getSdkReferenceExpression, loadSdkTypeIndex, resolveInstalledSdkOpenApiPath, type SdkTypeIndex } from "./sdk/intelligence.js";
 import {
   completePaths,
   completeQueryParameters,
@@ -311,13 +311,15 @@ connection.onDefinition((params) => {
 connection.onReferences((params) => {
   const document = documents.get(params.textDocument.uri);
   if (!document || !sdkIndex || !isTypeScriptDocument(document.uri, document.languageId)) return [];
-  const offsets = getSdkReferences(sdkIndex, document.getText(), document.offsetAt(params.position));
-  return offsets.map((offset) => {
-    const start = document.positionAt(offset);
-    const expression = document.getText().slice(offset).match(/^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*/)?.[0] ?? "";
-    const end = document.positionAt(offset + expression.length);
-    return { uri: document.uri, range: { start, end } };
-  });
+  const expression = getSdkReferenceExpression(sdkIndex, document.getText(), document.offsetAt(params.position));
+  if (!expression) return [];
+  return documents.all()
+    .filter((candidate) => isTypeScriptDocument(candidate.uri, candidate.languageId))
+    .flatMap((candidate) => findSdkReferenceOffsets(candidate.getText(), expression).map((offset) => {
+      const start = candidate.positionAt(offset);
+      const end = candidate.positionAt(offset + expression.length);
+      return { uri: candidate.uri, range: { start, end } };
+    }));
 });
 
 connection.onCodeAction((params) => {
