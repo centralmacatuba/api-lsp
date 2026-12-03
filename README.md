@@ -14,6 +14,7 @@ Ele complementa as ferramentas de linguagem do editor; não substitui o TypeScri
 ```bash
 pnpm install
 pnpm test
+pnpm test:integration # depois de pnpm build
 pnpm typecheck
 pnpm build
 ```
@@ -29,7 +30,11 @@ pnpm build
 - Suporte a caminhos relativos e URLs HTTP absolutas.
 - Autocomplete de parâmetros de query definidos no nível da rota ou operação.
 - Exclusão de parâmetros de query já informados.
-- Diagnósticos para caminhos inexistentes e métodos HTTP não suportados.
+- Diagnósticos para caminhos inexistentes, métodos HTTP não suportados e parâmetros de query obrigatórios ausentes.
+- Avisos para operações marcadas como depreciadas no OpenAPI.
+- Document Symbols para navegar pelas requisições de um arquivo HTTP.
+- Validação estrutural de parâmetros de rota, parâmetros malformados e versão OpenAPI.
+- Limite de 10 MiB para o arquivo de contrato e proteção contra escapes do workspace por caminhos e symlinks.
 - Diagnósticos acionáveis quando o contrato não é encontrado ou é inválido.
 
 A implementação é estática: não realiza chamadas a APIs em execução, não exige credenciais e não executa código dos pacotes analisados.
@@ -80,7 +85,7 @@ Ambos iniciam o mesmo servidor por stdio.
 
 ### CI
 
-O workflow `CI` verifica typecheck, testes, build e conteúdo do pacote npm em Node.js 22 e 24. Executa em pushes e pull requests destinados à branch `principal` e também pode ser iniciado manualmente.
+O workflow `CI` verifica typecheck, testes unitários, build, integração LSP por stdio e conteúdo do pacote npm em Node.js 22 e 24. Executa em pushes e pull requests destinados à branch `principal` e também pode ser iniciado manualmente.
 
 As GitHub Actions são fixadas em SHAs completos, com permissões mínimas e checkout sem persistência de credenciais.
 
