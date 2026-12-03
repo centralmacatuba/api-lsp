@@ -157,7 +157,7 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
   member?: SdkMember;
 } | undefined {
   const before = text.slice(0, offset);
-  const match = /([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\.?$/.exec(before);
+  const match = /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\.?$/.exec(before);
   if (!match) return undefined;
   const expression = match[1]!;
   const trailingDot = before.endsWith(".");
