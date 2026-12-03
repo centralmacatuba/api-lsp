@@ -44,7 +44,7 @@ interface ServerSettings {
 function isTypeScriptDocument(uri: string, languageId: string): boolean {
   if (["typescript", "typescriptreact", "javascript", "javascriptreact"].includes(languageId)) return true;
   try {
-    return /\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(new URL(uri).pathname);
+    return /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(new URL(uri).pathname);
   } catch {
     return false;
   }
