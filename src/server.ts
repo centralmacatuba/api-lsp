@@ -16,7 +16,7 @@ import {
   resolveWorkspaceFile,
   type OpenApiIndex
 } from "./openapi/index.js";
-import { getSdkCompletions, getSdkHover, loadSdkTypeIndex, type SdkTypeIndex } from "./sdk/intelligence.js";
+import { getSdkCompletions, getSdkHover, loadSdkTypeIndex, resolveInstalledSdkOpenApiPath, type SdkTypeIndex } from "./sdk/intelligence.js";
 import {
   completePaths,
   completeQueryParameters,
@@ -76,16 +76,21 @@ async function loadConfiguredContract(): Promise<void> {
     }
 
     try {
-      // The contract is workspace-supplied only. Never fall back to package
-      // contents or remote sources when the configured file is missing or invalid.
-      if (!openapiPath) {
-        throw new Error("Set centralMacatuba.apiLsp.openapiPath to a local OpenAPI JSON/YAML file to enable HTTP contract features.");
+      // An explicit workspace path overrides the SDK-bundled public contract.
+      // The SDK package is the default source; no private repository is consulted.
+      const contractPath = openapiPath
+        ? await resolveWorkspaceFile(workspaceRoot, openapiPath)
+        : await resolveInstalledSdkOpenApiPath(workspaceRoot);
+
+      if (!contractPath) {
+        throw new Error(
+          "The public @centralmacatuba/api SDK with openapi/openapi.json was not found. Install/update the SDK or set centralMacatuba.apiLsp.openapiPath to a local contract."
+        );
       }
-      const contractPath = await resolveWorkspaceFile(workspaceRoot, openapiPath);
 
       apiIndex = await loadOpenApiIndex(contractPath);
       connection.console.info(
-        `Loaded Central Macatuba OpenAPI ${apiIndex.version} from configured workspace file.`
+        `Loaded Central Macatuba OpenAPI ${apiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`
       );
     } catch (error) {
       loadError = error instanceof Error ? error.message : String(error);
