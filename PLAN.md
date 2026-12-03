@@ -47,10 +47,11 @@ Exact dependency versions must be selected and locked during implementation; do 
 3. Read workspace configuration, including an optional OpenAPI file path.
 4. Load and validate the configured public OpenAPI document without network access by default.
 5. Provide completion and hover for API paths in HTTP request documents (`.http` / `.rest`) based on loaded OpenAPI metadata.
-6. Provide diagnostics for unknown HTTP methods/paths and malformed request targets where reliable.
-7. Publish clear diagnostics when the OpenAPI file is missing or invalid, without crashing the language server.
-8. Add unit tests for metadata loading, completion, hover and diagnostics.
-9. Document installation, configuration, supported capabilities, security boundaries and limitations.
+6. Provide query parameter completion from OpenAPI operation and path-level parameter definitions.
+7. Provide diagnostics for unknown HTTP methods/paths and malformed request targets where reliable.
+8. Publish clear diagnostics when the OpenAPI file is missing or invalid, without crashing the language server.
+9. Add unit tests for metadata loading, completion, hover and diagnostics.
+10. Document installation, configuration, supported capabilities, security boundaries and limitations.
 
 ## 6. Follow-up scope
 
@@ -101,11 +102,13 @@ Current CI bootstrap note: there is no committed `pnpm-lock.yaml` yet, so CI tem
 
 Completed in `feat/openapi-lsp-foundation`:
 - Initial stdio LSP server and local OpenAPI JSON/YAML loader.
-- HTTP request completion, hover and diagnostics.
+- HTTP request path completion, hover and diagnostics.
 - Matching of concrete request paths against OpenAPI path parameters.
 - Support for absolute HTTP request URLs as well as slash-prefixed paths.
+- Query parameter completion using OpenAPI path-level and operation-level definitions, with existing parameters filtered out.
 - Workspace configuration handling for a missing/non-file workspace and clearing the configured contract path.
-- Primary executable and backward-compatible alias.
+- Primary executable `centralmacatuba-api-lsp` and backward-compatible alias `cm-api-lsp`, both pointing to the same server entrypoint.
+- Unit tests for path templates, absolute URLs, query parameter completion and both executable names.
 - Pinned-SHA CI workflow and weekly Dependabot configuration.
 
 Not yet validated in an installed dependency environment:
