@@ -23,7 +23,8 @@ pnpm test:integration
 
 - Comunicação LSP por stdio.
 - Carregamento de documentos OpenAPI 3.x em JSON ou YAML.
-- Configuração explícita de contrato OpenAPI local.
+- Carregamento prioritário do contrato OpenAPI distribuído pela SDK pública `@centralmacatuba/api`.
+- Caminho OpenAPI local opcional para substituir o contrato da SDK.
 - Autocomplete de caminhos e documentação contextual (hover) em arquivos `.http` e `.rest`.
 - Correspondência de caminhos concretos com parâmetros de rota, como `/api/items/{itemId}`.
 - Suporte a caminhos relativos e URLs HTTP absolutas.
@@ -43,7 +44,13 @@ A implementação é estática: não realiza chamadas a APIs em execução, não
 
 ## Contrato OpenAPI
 
-### Caminho obrigatório
+### Fonte padrão: SDK pública
+
+O LSP resolve a instalação de `@centralmacatuba/api` no workspace e carrega `openapi/openapi.json` diretamente do pacote público instalado. O contrato é o mesmo arquivo versionado em `centralmacatuba/api-sdk` e incluído na distribuição npm da SDK. O servidor não consulta nem depende do repositório privado `centralmacatuba/api`.
+
+A opção `centralMacatuba.apiLsp.openapiPath` é opcional e permite substituir a fonte padrão por um contrato local do workspace:
+
+
 
 Configure `centralMacatuba.apiLsp.openapiPath` com um caminho relativo à raiz do workspace:
 
@@ -55,7 +62,7 @@ Configure `centralMacatuba.apiLsp.openapiPath` com um caminho relativo à raiz d
 
 A mesma opção pode ser enviada em `initializationOptions.openapiPath`.
 
-O contrato deve existir como arquivo local do workspace. Se o caminho estiver ausente ou inválido, o servidor apresenta um diagnóstico acionável. O LSP não procura o contrato em pacotes instalados, não lê arquivos OpenAPI embarcados na SDK, não acessa repositórios remotos e não baixa especificações automaticamente.
+Se o pacote público da SDK não estiver instalado ou não distribuir o contrato, o servidor apresenta um diagnóstico acionável orientando a instalar/atualizar a SDK ou configurar um caminho local. O LSP não acessa repositórios remotos nem baixa especificações automaticamente.
 
 Referências locais `$ref` para parâmetros são resolvidas. Referências externas de parâmetros (`$ref` por URL) não são carregadas; use referências locais ou definições inline.
 
@@ -70,7 +77,7 @@ GET https://api.example.test/api/items/123
 
 Autocomplete, hover e diagnósticos usam os caminhos e operações presentes no documento OpenAPI selecionado.
 
-A inteligência TypeScript complementa o servidor de linguagem nativo do editor. Para ativá-la, o workspace deve ter `typescript` instalado e importar `CentralMacatubaSDK` de `@centralmacatuba/api`; as sugestões são derivadas das declarações públicas do pacote e não de um catálogo duplicado.
+A inteligência TypeScript complementa o servidor de linguagem nativo do editor. Ela lê as declarações públicas de `CentralMacatubaSDK` e o contrato OpenAPI do mesmo pacote `@centralmacatuba/api`; as sugestões e validações não dependem de um catálogo duplicado.
 
 ## Executáveis
 
@@ -83,7 +90,7 @@ Ambos iniciam o mesmo servidor por stdio.
 
 ### CI
 
-O workflow `CI` verifica typecheck, testes unitários, build, integração LSP por stdio e conteúdo do pacote npm em Node.js 22 e 24. Executa em pushes e pull requests destinados à branch `principal` e também pode ser iniciado manualmente.
+O workflow `CI` verifica typecheck, testes unitários, build, integração LSP por stdio e conteúdo do pacote npm em Node.js 22 e 24. Executa em pushes na branch `principal` e na branch de desenvolvimento `feat/openapi-lsp-foundation`, pull requests destinados à `principal` e também pode ser iniciado manualmente.
 
 As GitHub Actions são fixadas em SHAs completos, com permissões mínimas e checkout sem persistência de credenciais.
 
@@ -107,6 +114,6 @@ O Dependabot verifica semanalmente atualizações de dependências npm e GitHub 
 
 ## Estado do projeto
 
-A fundação OpenAPI e HTTP está implementada. O projeto segue em evolução, com foco em validação estrutural, testes de integração LSP, inteligência derivada das declarações públicas da SDK, recursos avançados de linguagem e distribuição para editores.
+A fundação OpenAPI/HTTP e a integração com o contrato distribuído pela SDK pública estão implementadas. O projeto segue em evolução, com foco em validação estrutural, testes de integração LSP, inteligência derivada das declarações públicas da SDK, recursos avançados de linguagem e distribuição para editores.
 
 Consulte [PLAN.md](./PLAN.md) para o plano técnico e o estado das entregas.
