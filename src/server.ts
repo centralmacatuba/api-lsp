@@ -249,7 +249,7 @@ connection.onHover((params) => {
 connection.onDocumentSymbol((params) => {
   const document = documents.get(params.textDocument.uri);
   if (!document || !isHttpDocument(document.uri, document.languageId)) return [];
-  const lines = document.getText().split(/\\r?\\n/);
+  const lines = document.getText().split(/\r?\n/);
   return parseRequestLines(document.getText()).map((request) => {
     const lineLength = lines[request.line]?.length ?? request.targetEnd;
     return {
