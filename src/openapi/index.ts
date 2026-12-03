@@ -45,7 +45,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseParameters(value: unknown, context: string): ApiParameter[] {
+function resolveLocalReference(document: unknown, reference: string, context: string): Record<string, unknown> {
+  if (!reference.startsWith("#/")) {
+    throw new Error(`External parameter reference '${reference}' in '${context}' is not supported.`);
+  }
+  const segments = reference.slice(2).split("/").map((segment) =>
+    segment.replace(/~1/g, "/").replace(/~0/g, "~")
+  );
+  let current: unknown = document;
+  for (const segment of segments) {
+    if (!isRecord(current) || !(segment in current)) {
+      throw new Error(`Parameter reference '${reference}' in '${context}' could not be resolved.`);
+    }
+    current = current[segment];
+  }
+  if (!isRecord(current)) {
+    throw new Error(`Parameter reference '${reference}' in '${context}' does not resolve to an object.`);
+  }
+  return current;
+}
+
+function parseParameters(value: unknown, context: string, document: unknown): ApiParameter[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
     throw new Error(`'${context}.parameters' must be an array.`);
@@ -54,24 +74,32 @@ function parseParameters(value: unknown, context: string): ApiParameter[] {
     if (!isRecord(item)) {
       throw new Error(`'${context}.parameters[${index}]' must be an object.`);
     }
-    if (typeof item.$ref === "string") {
-      throw new Error(`Parameter reference '${item.$ref}' in '${context}' is not supported yet. Use an inline parameter definition.`);
+    let resolved: Record<string, unknown> = item;
+    const references = new Set<string>();
+    while (typeof resolved.$ref === "string") {
+      const reference = resolved.$ref;
+      if (references.has(reference)) {
+        throw new Error(`Cyclic parameter reference '${reference}' in '${context}'.`);
+      }
+      references.add(reference);
+      resolved = { ...resolveLocalReference(document, reference, context), ...resolved };
+      delete resolved.$ref;
     }
-    if (typeof item.name !== "string" || item.name.trim() === "" || typeof item.in !== "string") {
+    if (typeof resolved.name !== "string" || resolved.name.trim() === "" || typeof resolved.in !== "string") {
       throw new Error(`'${context}.parameters[${index}]' must declare a non-empty name and an 'in' location.`);
     }
-    if (!["query", "header", "path", "cookie"].includes(item.in)) {
-      throw new Error(`Parameter '${item.name}' in '${context}' has an unsupported location '${item.in}'.`);
+    if (!["query", "header", "path", "cookie"].includes(resolved.in)) {
+      throw new Error(`Parameter '${resolved.name}' in '${context}' has an unsupported location '${resolved.in}'.`);
     }
-    const schema = isRecord(item.schema) ? item.schema : undefined;
+    const schema = isRecord(resolved.schema) ? resolved.schema : undefined;
     const enumValues = schema && Array.isArray(schema.enum)
       ? schema.enum.filter((entry): entry is string => typeof entry === "string")
       : undefined;
     return [{
-      name: item.name,
-      location: item.in,
-      required: item.required === true,
-      ...(typeof item.description === "string" ? { description: item.description } : {}),
+      name: resolved.name,
+      location: resolved.in,
+      required: resolved.required === true,
+      ...(typeof resolved.description === "string" ? { description: resolved.description } : {}),
       ...(schema && typeof schema.type === "string" ? { type: schema.type } : {}),
       ...(enumValues?.length ? { enumValues } : {})
     }];
@@ -123,7 +151,7 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
       throw new Error(`OpenAPI path item '${route}' must be an object.`);
     }
     const pathParameterNames = getPathParameterNames(route);
-    const pathParameters = parseParameters(rawPathItem.parameters, `paths.${route}`);
+    const pathParameters = parseParameters(rawPathItem.parameters, `paths.${route}`, document);
 
     for (const method of HTTP_METHODS) {
       const rawOperation = rawPathItem[method];
@@ -133,7 +161,7 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
       }
       const parameters = mergeParameters(
         pathParameters,
-        parseParameters(rawOperation.parameters, `paths.${route}.${method}`)
+        parseParameters(rawOperation.parameters, `paths.${route}.${method}`, document)
       );
       for (const parameterName of pathParameterNames) {
         const parameter = parameters.find((candidate) =>
