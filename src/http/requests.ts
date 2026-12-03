@@ -32,16 +32,44 @@ export function getRequestAtPosition(text: string, position: Position): ParsedRe
   );
 }
 
+export function requestPath(target: string): string {
+  const withoutQuery = target.split(/[?#]/, 1)[0] ?? target;
+  if (withoutQuery.startsWith("/")) return withoutQuery;
+  try {
+    return new URL(target).pathname;
+  } catch {
+    return withoutQuery;
+  }
+}
+
+function matchesPathTemplate(template: string, requestPathname: string): boolean {
+  const templateParts = template.split("/");
+  const requestParts = requestPathname.split("/");
+  if (templateParts.length !== requestParts.length) return false;
+  return templateParts.every((part, index) => {
+    const requestPart = requestParts[index] ?? "";
+    return /^\{[^/{}]+\}$/.test(part) ? requestPart.length > 0 : part === requestPart;
+  });
+}
+
+export function getOperationsForPath(index: OpenApiIndex, target: string): ApiOperation[] {
+  const pathname = requestPath(target);
+  const exact = index.byPath.get(pathname);
+  if (exact) return exact;
+  for (const [template, operations] of index.byPath) {
+    if (template.includes("{") && matchesPathTemplate(template, pathname)) return operations;
+  }
+  return [];
+}
+
 export function completePaths(index: OpenApiIndex, prefix: string): ApiOperation[] {
   return index.operations.filter((operation) => operation.path.startsWith(prefix));
 }
 
 export function findOperation(index: OpenApiIndex, method: string, target: string): ApiOperation | undefined {
-  const path = target.split(/[?#]/, 1)[0] ?? target;
-  return index.byPath.get(path)?.find((operation) => operation.method === method.toLowerCase());
+  return getOperationsForPath(index, target).find((operation) => operation.method === method.toLowerCase());
 }
 
 export function hasPath(index: OpenApiIndex, target: string): boolean {
-  const path = target.split(/[?#]/, 1)[0] ?? target;
-  return index.byPath.has(path);
+  return getOperationsForPath(index, target).length > 0;
 }
