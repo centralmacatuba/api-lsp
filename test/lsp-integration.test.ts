@@ -134,7 +134,11 @@ describe("LSP stdio integration", () => {
         }
       });
 
-      const diagnosticsMessage = await reader.waitFor((message) => message.method === "textDocument/publishDiagnostics");
+      const diagnosticsMessage = await reader.waitFor((message) => {
+        if (message.method !== "textDocument/publishDiagnostics") return false;
+        const params = message.params as { diagnostics?: unknown[] };
+        return (params.diagnostics?.length ?? 0) >= 2;
+      });
       const diagnostics = (diagnosticsMessage.params as { diagnostics: Array<{ message: string }> }).diagnostics;
       expect(diagnostics.some((item) => item.message.includes("não existe"))).toBe(true);
       expect(diagnostics.some((item) => item.message.includes("parâmetro de query obrigatório 'limit'"))).toBe(true);
