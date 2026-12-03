@@ -294,16 +294,26 @@ export function getSdkHover(index: SdkTypeIndex, text: string, offset: number): 
 }
 
 
-export function getSdkReferences(index: SdkTypeIndex, text: string, offset: number): number[] {
+export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, offset: number): string | undefined {
   const left = text.slice(0, offset);
   const right = text.slice(offset);
-  const leftChain = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\.?$/.exec(left)?.[0] ?? "";
-  const rightWord = /^[\w$]*/.exec(right)?.[0] ?? "";
+  const leftChain = /[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*\\.?$/.exec(left)?.[0] ?? "";
+  const rightWord = /^[\\w$]*/.exec(right)?.[0] ?? "";
   const expressionEnd = offset + rightWord.length;
-  if (!leftChain || (!rightWord && left.endsWith("."))) return [];
-  const expression = text.slice(offset - leftChain.length, expressionEnd).replace(/\.$/, "");
-  if (!getExpressionContext(index, text, expressionEnd)?.member || !expression.includes(".")) return [];
-  const escaped = expression.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!leftChain || (!rightWord && left.endsWith("."))) return undefined;
+  const expression = text.slice(offset - leftChain.length, expressionEnd).replace(/\\.$/, "");
+  return getExpressionContext(index, text, expressionEnd)?.member && expression.includes(".")
+    ? expression
+    : undefined;
+}
+
+export function findSdkReferenceOffsets(text: string, expression: string): number[] {
+  const escaped = expression.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
   const matcher = new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, "g");
   return [...text.matchAll(matcher)].flatMap((match) => match.index === undefined ? [] : [match.index]);
+}
+
+export function getSdkReferences(index: SdkTypeIndex, text: string, offset: number): number[] {
+  const expression = getSdkReferenceExpression(index, text, offset);
+  return expression ? findSdkReferenceOffsets(text, expression) : [];
 }
