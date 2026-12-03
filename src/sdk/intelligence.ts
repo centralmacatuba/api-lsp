@@ -307,7 +307,7 @@ export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, off
 
 export function findSdkReferenceOffsets(text: string, expression: string): number[] {
   const escaped = expression.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
-  const matcher = new RegExp(\`(?<![\\\\w$])\${escaped}(?![\\\\w$])\`, "g");
+  const matcher = new RegExp("(?<![\\w$])" + escaped + "(?![\\w$])", "g");
   return [...text.matchAll(matcher)].flatMap((match) => match.index === undefined ? [] : [match.index]);
 }
 
