@@ -13,7 +13,6 @@ import {
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   loadOpenApiIndex,
-  resolveInstalledSdkOpenApiPath,
   resolveWorkspaceFile,
   type OpenApiIndex
 } from "./openapi/index.js";
@@ -79,19 +78,14 @@ async function loadConfiguredContract(): Promise<void> {
     try {
       // An explicit path always wins. If it is invalid, report that error instead
       // of silently switching to a different API contract.
-      const contractPath = openapiPath
-        ? await resolveWorkspaceFile(workspaceRoot, openapiPath)
-        : await resolveInstalledSdkOpenApiPath(workspaceRoot);
-
-      if (!contractPath) {
-        throw new Error(
-          "Could not find openapi/openapi.json in the installed @centralmacatuba/api package. Install or update the SDK to a version that ships this file, or set centralMacatuba.apiLsp.openapiPath to a local OpenAPI JSON/YAML file."
-        );
+      if (!openapiPath) {
+        throw new Error("Set centralMacatuba.apiLsp.openapiPath to a local OpenAPI JSON/YAML file to enable HTTP contract features.");
       }
+      const contractPath = await resolveWorkspaceFile(workspaceRoot, openapiPath);
 
       apiIndex = await loadOpenApiIndex(contractPath);
       connection.console.info(
-        `Loaded Central Macatuba OpenAPI ${apiIndex.version} from ${openapiPath ? "configured workspace file" : "installed SDK"}.`
+        `Loaded Central Macatuba OpenAPI ${apiIndex.version} from configured workspace file.`
       );
     } catch (error) {
       loadError = error instanceof Error ? error.message : String(error);
