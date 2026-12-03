@@ -3,7 +3,6 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { parse } from "yaml";
 
-export const SDK_PACKAGE_NAME = "@centralmacatuba/api";
 export const MAX_OPENAPI_FILE_BYTES = 10 * 1024 * 1024;
 
 export const HTTP_METHODS = [
