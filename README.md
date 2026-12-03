@@ -1,4 +1,4 @@
-# Central Macatuba API Language Server
+# Central Macatuba - API Language Server
 
 Servidor independente do **Language Server Protocol (LSP)** que oferece inteligência estática sobre contratos OpenAPI e declarações públicas de SDKs instaladas em workspaces.
 
