@@ -1,13 +1,15 @@
 # Central Macatuba API Language Server
 
-An independent Language Server Protocol (LSP) server that adds static, OpenAPI-backed intelligence for Central Macatuba API HTTP request documents. It complements—not replaces—the editor's TypeScript/JavaScript language server.
+Servidor independente do **Language Server Protocol (LSP)** que oferece recursos de inteligência estática, baseados no OpenAPI, para trabalhar com a API pública da Central Macatuba em editores e ferramentas compatíveis.
 
-## Requirements
+Ele complementa as ferramentas de linguagem JavaScript/TypeScript do editor; não substitui o TypeScript Language Server.
 
-- Node.js 22 or newer
-- pnpm 12.12.1
+## Requisitos
 
-## Development
+- Node.js 22 ou superior.
+- pnpm 12.12.1.
+
+## Desenvolvimento
 
 ```bash
 pnpm install
@@ -16,25 +18,31 @@ pnpm typecheck
 pnpm build
 ```
 
-## Current capabilities
+## Recursos implementados
 
-- LSP over stdio.
-- Loads a local OpenAPI 3.x JSON/YAML document.
-- HTTP request path completion and hover for `.http` and `.rest` documents.
-- Matches concrete request paths against OpenAPI path templates such as `/api/avisos/{avisoId}`.
-- Accepts relative paths and absolute request URLs.
-- Query parameter completion from operation-level and path-level OpenAPI parameters, including required/optional metadata and descriptions.
-- Omits query parameters already present in the request.
-- Diagnostics for unknown API paths and unsupported HTTP methods.
-- Graceful handling of missing or invalid OpenAPI files.
+- Comunicação LSP por stdio.
+- Carregamento de documentos OpenAPI 3.x em JSON ou YAML.
+- Autocomplete de caminhos e documentação contextual (hover) em arquivos `.http` e `.rest`.
+- Correspondência de caminhos concretos com parâmetros definidos no OpenAPI, como `/api/avisos/{avisoId}`.
+- Suporte a caminhos relativos e URLs HTTP absolutas.
+- Autocomplete de parâmetros de query definidos no nível da rota ou da operação.
+- Exclusão de parâmetros de query que já foram informados na requisição.
+- Diagnósticos para caminhos inexistentes e métodos HTTP não suportados.
+- Tratamento de contratos OpenAPI ausentes ou inválidos sem encerrar o servidor inesperadamente.
 
-The first milestone is intentionally static. It does not call the production API, require API credentials, or expose private endpoints.
+A implementação é intencionalmente estática: não realiza chamadas à API de produção, não exige credenciais e não expõe endpoints privados.
 
-## Configuration
+## Contrato OpenAPI
 
-Configure the workspace setting `centralMacatuba.apiLsp.openapiPath` with a path to the public OpenAPI document, relative to the workspace root.
+O servidor precisa de um documento OpenAPI público para fornecer autocomplete, hover e diagnósticos.
 
-Example VS Code settings:
+A configuração explícita está disponível pela opção de workspace:
+
+`centralMacatuba.apiLsp.openapiPath`
+
+O caminho deve ser relativo à raiz do workspace.
+
+Exemplo de configuração no VS Code:
 
 ```json
 {
@@ -42,42 +50,94 @@ Example VS Code settings:
 }
 ```
 
-The setting can also be supplied through LSP initialization options as `{ "openapiPath": "./openapi/openapi.json" }`.
+A mesma opção pode ser informada nas opções de inicialização do LSP:
 
-The server does not download a contract automatically. This keeps builds deterministic and avoids hidden network access. Paths configured outside the workspace are rejected.
+```json
+{
+  "openapiPath": "./openapi/openapi.json"
+}
+```
 
-## Supported document format
+O servidor não baixa contratos automaticamente. Isso mantém a análise previsível e evita acesso oculto à rede. Caminhos que escapem da raiz do workspace são rejeitados.
 
-The initial implementation recognizes request lines in `.http` and `.rest` documents, for example:
+### Integração planejada com a SDK
+
+O pacote `@centralmacatuba/api` da Central Macatuba inclui `openapi/openapi.json` na lista de arquivos distribuídos pelo npm. A integração automática com esse contrato é planejada para evitar que o usuário tenha de copiar ou indicar manualmente o arquivo em instalações convencionais.
+
+Até que a descoberta automática esteja implementada e a versão da SDK esteja disponível no ambiente, use `centralMacatuba.apiLsp.openapiPath` para indicar o documento OpenAPI. A configuração explícita continuará disponível para substituir o contrato padrão.
+
+## Formato de documentos HTTP
+
+A primeira versão reconhece linhas de requisição em arquivos `.http` e `.rest`, por exemplo:
 
 ```http
 GET /api/tempo/verificar?cidade=Macatuba
 GET /api/avisos/123
 ```
 
-Completion and hover use the paths and HTTP operations present in the configured OpenAPI document. The server does not yet provide SDK namespace completion in TypeScript; that is a planned follow-up based on the public `@centralmacatuba/api` declaration surface.
+O autocomplete e o hover utilizam os caminhos e as operações presentes no documento OpenAPI configurado.
 
-## LSP launch
+A inteligência sobre namespaces e métodos da SDK em arquivos TypeScript ainda não está implementada. Essa funcionalidade será desenvolvida com base nas declarações públicas do pacote `@centralmacatuba/api`, sem duplicar manualmente o catálogo de endpoints.
 
-The primary executable is `centralmacatuba-api-lsp`. The shorter `cm-api-lsp` command remains available as a compatibility alias. Both launch the same stdio LSP server.
+## Executáveis
 
-## Automation
+O pacote disponibiliza dois comandos para iniciar o mesmo servidor LSP por stdio:
 
-- CI validates typechecking, tests, build and npm package contents on Node.js 22 and 24.
-- CI runs for pushes and pull requests targeting `principal`, and can be started manually for another branch.
-- Dependabot checks npm dependencies and GitHub Actions weekly.
-- Actions are pinned to full commit SHAs, workflow permissions are read-only, and checkout does not persist credentials.
+- `centralmacatuba-api-lsp`: executável principal.
+- `cm-api-lsp`: alias de compatibilidade.
 
-A pnpm lockfile has not been committed yet. Until it is added, CI uses `pnpm install --no-frozen-lockfile` and dependency caching is disabled. A frozen install and audit step should be enabled once the lockfile is generated and reviewed.
+## Automação
 
-## Security and boundaries
+### Integração contínua
 
-- Static analysis only; no API keys, CM ID credentials or SOS permissions are needed.
-- Only the configured public OpenAPI document is used as endpoint metadata.
-- No production API requests are made.
-- The server complements the normal TypeScript language tooling.
-- APM integration is optional and will be documented after the executable contract stabilizes.
+O workflow `CI` verifica:
 
-## Status
+- Typecheck.
+- Testes automatizados.
+- Build.
+- Conteúdo do pacote npm.
 
-Early implementation. The SDK-aware TypeScript features, compatibility checks between SDK and OpenAPI, code actions, protocol-level lifecycle tests, and editor-specific extension packages are not implemented yet.
+A validação utiliza Node.js 22 e 24, é executada em pushes e pull requests destinados à branch `principal` e também pode ser iniciada manualmente.
+
+As GitHub Actions são fixadas em SHAs completos. As permissões são restritas, o checkout não mantém credenciais e execuções concorrentes anteriores podem ser canceladas.
+
+### Sincronização do lockfile
+
+O workflow `Sync pnpm lockfile` pode ser executado manualmente em uma branch de trabalho. Ele:
+
+1. Gera ou atualiza `pnpm-lock.yaml` com pnpm 12.12.1.
+2. Valida a instalação com `--frozen-lockfile`.
+3. Audita as dependências.
+4. Executa typecheck, testes e build.
+5. Verifica o conteúdo do pacote npm.
+6. Cria um commit e envia o lockfile à própria branch somente quando houver alterações.
+
+O workflow não realiza commits diretamente na branch `principal`.
+
+### Dependabot
+
+O Dependabot verifica semanalmente atualizações de dependências npm e GitHub Actions.
+
+## Segurança e limites
+
+- Não são necessárias chaves da API, credenciais do CM ID ou permissões do SOS.
+- O servidor utiliza metadados do contrato OpenAPI público configurado.
+- Nenhuma requisição é enviada à API de produção.
+- A inteligência geral de TypeScript continua sob responsabilidade das ferramentas normais do editor.
+- A integração com APM é opcional e será documentada quando o fluxo de distribuição estiver estabilizado.
+
+## Estado do projeto
+
+Implementação inicial em andamento.
+
+Ainda estão planejados:
+
+- Descoberta automática do OpenAPI distribuído pela SDK.
+- Autocomplete e hover para namespaces e métodos da SDK em TypeScript.
+- Diagnósticos de compatibilidade entre SDK e OpenAPI.
+- Navegação para definições e referências.
+- Code actions e correções rápidas.
+- Testes de integração do ciclo de vida do protocolo LSP.
+- Pacotes de integração específicos para editores.
+
+Consulte o [plano de implementação](./PLAN.md) para acompanhar o escopo e o progresso.
