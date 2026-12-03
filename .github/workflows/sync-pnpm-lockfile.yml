@@ -1,10 +1,7 @@
 name: Sync pnpm lockfile
 
 on:
-  # Disparo temporário nesta branch para concluir a sincronização inicial.
-  push:
-    branches:
-      - feat/openapi-lsp-foundation
+  # Execução manual; a sincronização inicial foi disparada separadamente.
   workflow_dispatch:
 
 permissions:
