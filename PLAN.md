@@ -1,4 +1,4 @@
-# Central Macatuba API Language Server — plano técnico
+# Central Macatuba - API Language Server | plano técnico
 
 ## 1. Objetivo
 
