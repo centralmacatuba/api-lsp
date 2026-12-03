@@ -86,7 +86,7 @@ A inteligência TypeScript complementa o servidor de linguagem nativo do editor.
 - `centralmacatuba-api-lsp`: executável principal.
 - `cm-api-lsp`: alias de compatibilidade.
 
-Ambos iniciam o mesmo servidor por stdio.
+Ambos iniciam o mesmo servidor pelo transporte stdio; clientes LSP devem passar o argumento `--stdio`.
 
 ## Automação
 
