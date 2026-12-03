@@ -21,6 +21,8 @@ pnpm build
 - LSP over stdio.
 - Loads a local OpenAPI 3.x JSON/YAML document.
 - HTTP request path completion and hover for `.http` and `.rest` documents.
+- Matches concrete request paths against OpenAPI path templates such as `/api/avisos/{avisoId}`.
+- Accepts relative paths and absolute request URLs.
 - Diagnostics for unknown API paths and unsupported HTTP methods.
 - Graceful handling of missing or invalid OpenAPI files.
 
@@ -48,13 +50,14 @@ The initial implementation recognizes request lines in `.http` and `.rest` docum
 
 ```http
 GET /api/tempo/verificar
+GET /api/avisos/123
 ```
 
 Completion and hover use the paths and HTTP operations present in the configured OpenAPI document. The server does not yet provide SDK namespace completion in TypeScript; that is a planned follow-up based on the public `@centralmacatuba/api` declaration surface.
 
 ## LSP launch
 
-The executable is `cm-api-lsp` and communicates over stdio. An editor integration must launch it as a child process and configure the OpenAPI path.
+The primary executable is `centralmacatuba-api-lsp`. The shorter `cm-api-lsp` command remains available as a compatibility alias. Both launch the same stdio LSP server.
 
 ## Security and boundaries
 
