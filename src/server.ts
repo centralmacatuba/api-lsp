@@ -7,6 +7,7 @@ import {
   DiagnosticTag,
   SymbolKind,
   MarkupKind,
+  CodeActionKind,
   type Diagnostic,
   ProposedFeatures,
 } from "vscode-languageserver/node";
@@ -16,7 +17,7 @@ import {
   resolveWorkspaceFile,
   type OpenApiIndex
 } from "./openapi/index.js";
-import { getSdkCompletions, getSdkHover, loadSdkTypeIndex, resolveInstalledSdkOpenApiPath, type SdkTypeIndex } from "./sdk/intelligence.js";
+import { getSdkCompletions, getSdkHover, getSdkReferences, loadSdkTypeIndex, resolveInstalledSdkOpenApiPath, type SdkTypeIndex } from "./sdk/intelligence.js";
 import {
   completePaths,
   completeQueryParameters,
@@ -154,7 +155,9 @@ function validateDocument(document: TextDocument): void {
               end: { line: request.line, character: request.targetEnd }
             },
             message: `O parâmetro de query obrigatório '${parameter.name}' está ausente para '${request.method.toUpperCase()} ${operation.path}'.`,
-            source: "centralmacatuba-api-lsp"
+            source: "centralmacatuba-api-lsp",
+            code: "missing-required-query-parameter",
+            data: { parameterName: parameter.name }
           });
         }
 
@@ -193,6 +196,9 @@ connection.onInitialize((params) => {
       textDocumentSync: 2,
       completionProvider: { triggerCharacters: ["/", "?", "&", "."] },
       hoverProvider: true,
+      definitionProvider: true,
+      referencesProvider: true,
+      codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       documentSymbolProvider: true
     },
     serverInfo: { name: "Central Macatuba API Language Server", version: "0.1.0" }
@@ -290,6 +296,64 @@ connection.onHover((params) => {
   return null;
 });
 
+
+connection.onDefinition((params) => {
+  const document = documents.get(params.textDocument.uri);
+  if (!document || !sdkIndex || !isTypeScriptDocument(document.uri, document.languageId)) return null;
+  const member = getSdkHover(sdkIndex, document.getText(), document.offsetAt(params.position));
+  if (!member?.definition) return null;
+  return {
+    uri: member.definition.uri,
+    range: member.definition.range
+  };
+});
+
+connection.onReferences((params) => {
+  const document = documents.get(params.textDocument.uri);
+  if (!document || !sdkIndex || !isTypeScriptDocument(document.uri, document.languageId)) return [];
+  const offsets = getSdkReferences(sdkIndex, document.getText(), document.offsetAt(params.position));
+  return offsets.map((offset) => {
+    const start = document.positionAt(offset);
+    const end = document.positionAt(offset + document.getText().slice(offset).match(/^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*/)?.[0].length!);
+    return { uri: document.uri, range: { start, end } };
+  });
+});
+
+connection.onCodeAction((params) => {
+  const document = documents.get(params.textDocument.uri);
+  if (!document || !isHttpDocument(document.uri, document.languageId)) return [];
+  const actions = [];
+  for (const diagnostic of params.context.diagnostics) {
+    if (diagnostic.code !== "missing-required-query-parameter" ||
+        typeof diagnostic.data !== "object" || diagnostic.data === null ||
+        !("parameterName" in diagnostic.data) || typeof diagnostic.data.parameterName !== "string") continue;
+    const request = parseRequestLines(document.getText()).find((item) => item.line === diagnostic.range.start.line);
+    if (!request) continue;
+    const fragmentIndex = request.target.indexOf("#");
+    const targetInsertion = fragmentIndex >= 0 ? fragmentIndex : request.target.length;
+    const insertionCharacter = request.targetStart + targetInsertion;
+    const separator = request.target.includes("?") ? (request.target.endsWith("?") ? "" : "&") : "?";
+    const parameterName = diagnostic.data.parameterName;
+    actions.push({
+      title: `Adicionar parâmetro obrigatório '${parameterName}'`,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [diagnostic],
+      isPreferred: true,
+      edit: {
+        changes: {
+          [document.uri]: [{
+            range: {
+              start: { line: request.line, character: insertionCharacter },
+              end: { line: request.line, character: insertionCharacter }
+            },
+            newText: `${separator}${encodeURIComponent(parameterName)}=`
+          }]
+        }
+      }
+    });
+  }
+  return actions;
+});
 
 connection.onDocumentSymbol((params) => {
   const document = documents.get(params.textDocument.uri);
