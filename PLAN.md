@@ -31,9 +31,9 @@ The LSP may inspect installed SDK declarations and a configured/local OpenAPI do
 - pnpm 12.12.1.
 - LSP implementation: `vscode-languageserver`.
 - Text document model: `vscode-languageserver-textdocument`.
-- SDK/type analysis: TypeScript Compiler API.
-- OpenAPI parsing/validation: Redocly OpenAPI tooling, with a narrow provider abstraction so parser changes do not affect LSP features.
-- Tests: Vitest, including protocol-level tests.
+- SDK/type analysis: TypeScript Compiler API (planned; not yet implemented).
+- OpenAPI parsing: `yaml` parser with narrow structural validation for OpenAPI 3.x; formal Redocly validation remains a possible follow-up.
+- Tests: Vitest.
 - Build: tsup.
 - CI: GitHub Actions with actions pinned to full commit SHAs, least-privilege permissions and no unnecessary publishing credentials.
 - Distribution target: npm package `@centralmacatuba/api-lsp`, primary executable `centralmacatuba-api-lsp`, compatibility alias `cm-api-lsp`.
@@ -49,7 +49,7 @@ Exact dependency versions must be selected and locked during implementation; do 
 5. Provide completion and hover for API paths in HTTP request documents (`.http` / `.rest`) based on loaded OpenAPI metadata.
 6. Provide diagnostics for unknown HTTP methods/paths and malformed request targets where reliable.
 7. Publish clear diagnostics when the OpenAPI file is missing or invalid, without crashing the language server.
-8. Add unit tests for metadata loading, completion, hover, diagnostics and server lifecycle.
+8. Add unit tests for metadata loading, completion, hover and diagnostics.
 9. Document installation, configuration, supported capabilities, security boundaries and limitations.
 
 ## 6. Follow-up scope
@@ -59,6 +59,7 @@ Exact dependency versions must be selected and locked during implementation; do 
 - Go-to-definition and references where stable source locations exist.
 - Code actions and quick fixes only when they can be generated safely.
 - JSON/YAML OpenAPI editing support.
+- Protocol-level lifecycle and client/server integration tests.
 - APM LSP registration and an Agent Marketplace package after the executable and installation story are stable.
 
 ## 7. Compatibility and safety requirements
@@ -71,16 +72,48 @@ Exact dependency versions must be selected and locked during implementation; do 
 - Keep TypeScript language intelligence delegated to the editor's normal TypeScript tooling.
 - Keep the server usable independently of APM; APM is an optional distribution/configuration integration.
 
-## 8. Delivery sequence
+## 8. Workflow strategy
+
+Reviewed the workflows in `centralmacatuba/api-sdk` PR #1 (`feat/sdk-inicial`).
+
+Adopted:
+- **CI:** Node.js 22/24 matrix, typecheck, unit tests, build and package-content validation; pinned action SHAs, read-only permissions, disabled checkout credential persistence, concurrency cancellation, and manual dispatch.
+- **Dependabot:** weekly npm and GitHub Actions dependency updates.
+
+Intentionally not copied:
+- **Documentation deployment:** this repository does not have a VitePress site or GitHub Pages output yet.
+- **Live API integration:** the LSP is static and must not make production API requests during validation.
+- **Release workflow:** npm publishing, Changesets, OIDC and GitHub Packages are premature before the package surface and tests stabilize.
+- **Generated-file sync:** no generated source or documentation artifacts currently need synchronization.
+
+Current CI bootstrap note: there is no committed `pnpm-lock.yaml` yet, so CI temporarily uses `pnpm install --no-frozen-lockfile` and disables package caching. Add a reviewed lockfile before enabling frozen installs, cache and dependency audit.
+
+## 9. Delivery sequence
 
 1. Commit this plan to the repository's default branch (`principal`).
 2. Create an implementation branch from that planning commit.
-3. Build the LSP foundation and first tested OpenAPI-backed HTTP features on the implementation branch.
-4. Add CI and documentation, then validate package build and tests.
+3. Build the LSP foundation and first OpenAPI-backed HTTP features on the implementation branch.
+4. Add CI and dependency automation, then validate package build and tests.
 5. Review SDK PR #1 and the public OpenAPI contract again before implementing SDK declaration introspection.
 6. Do not open a pull request or merge without explicit authorization.
 
-## 9. Acceptance criteria for the first implementation milestone
+## 10. Implementation progress
+
+Completed in `feat/openapi-lsp-foundation`:
+- Initial stdio LSP server and local OpenAPI JSON/YAML loader.
+- HTTP request completion, hover and diagnostics.
+- Matching of concrete request paths against OpenAPI path parameters.
+- Support for absolute HTTP request URLs as well as slash-prefixed paths.
+- Workspace configuration handling for a missing/non-file workspace and clearing the configured contract path.
+- Primary executable and backward-compatible alias.
+- Pinned-SHA CI workflow and weekly Dependabot configuration.
+
+Not yet validated in an installed dependency environment:
+- TypeScript typecheck, Vitest suite, tsup build and package tarball.
+- LSP lifecycle through a real client.
+- Frozen installation (lockfile not yet committed).
+
+## 11. Acceptance criteria for the first implementation milestone
 
 - A clean pnpm install and build succeed.
 - Unit tests cover the initial OpenAPI metadata and HTTP document features.
