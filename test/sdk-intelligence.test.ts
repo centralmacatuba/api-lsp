@@ -111,6 +111,26 @@ client.resources.avisos.verificar`;
     expect(getSdkCompletions(index!, source, source.length)).toEqual([]);
   });
 
+  it("rejects SDK declaration files that escape the installed package through symlinks", async () => {
+    const workspace = await createWorkspace();
+    const external = await createWorkspace();
+    const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
+    await mkdir(path.join(packageRoot, "dist"), { recursive: true });
+    await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
+      name: "@centralmacatuba/api",
+      types: "./dist/index.d.ts",
+      exports: { ".": { require: "./dist/index.cjs" } }
+    }));
+    await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
+    const externalTypes = path.join(external, "index.d.ts");
+    await writeFile(externalTypes, "export declare class CentralMacatubaSDK {}");
+    await import("node:fs/promises").then(({ symlink }) =>
+      symlink(externalTypes, path.join(packageRoot, "dist", "index.d.ts"))
+    );
+
+    await expect(loadSdkTypeIndex(workspace)).rejects.toThrow(/inside the installed package/);
+  });
+
   it("returns undefined when the public SDK is not installed", async () => {
     const workspace = await createWorkspace();
     await expect(loadSdkTypeIndex(workspace)).resolves.toBeUndefined();
