@@ -34,6 +34,7 @@ pnpm build
 - Avisos para operações marcadas como depreciadas no OpenAPI.
 - Document Symbols para navegar pelas requisições de um arquivo HTTP.
 - Validação estrutural de parâmetros de rota, parâmetros malformados e versão OpenAPI.
+- Resolução de referências locais `$ref` para parâmetros; referências externas são rejeitadas para manter o carregamento offline.
 - Limite de 10 MiB para o arquivo de contrato e proteção contra escapes do workspace por caminhos e symlinks.
 - Diagnósticos acionáveis quando o contrato não é encontrado ou é inválido.
 
