@@ -5,7 +5,7 @@ import {
   CompletionItemKind,
   DiagnosticSeverity,
   MarkupKind,
-  type Diagnostic
+  type Diagnostic,
   ProposedFeatures,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
