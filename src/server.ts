@@ -11,6 +11,7 @@ import {
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   loadOpenApiIndex,
+  resolveInstalledSdkOpenApiPath,
   resolveWorkspaceFile,
   type OpenApiIndex
 } from "./openapi/index.js";
@@ -31,6 +32,7 @@ let workspaceRoot: string | undefined;
 let openapiPath: string | undefined;
 let apiIndex: OpenApiIndex | undefined;
 let loadError: string | undefined;
+let loadedContractPath: string | undefined;
 
 interface ServerSettings {
   openapiPath?: string;
@@ -48,22 +50,35 @@ function isHttpDocument(uri: string, languageId: string): boolean {
 async function loadConfiguredContract(): Promise<void> {
   apiIndex = undefined;
   loadError = undefined;
-  if (!openapiPath) {
-    for (const document of documents.all()) {
-      if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
-    }
-    return;
-  }
+  loadedContractPath = undefined;
+
   if (!workspaceRoot) {
-    loadError = "A file-based workspace root is required when openapiPath is configured.";
+    loadError = "No file-based workspace is available. Open a local workspace or configure centralMacatuba.apiLsp.openapiPath.";
   } else {
     try {
-      const resolved = resolveWorkspaceFile(workspaceRoot, openapiPath);
-      apiIndex = await loadOpenApiIndex(resolved);
+      // An explicit path always wins. If it is invalid, report that error instead
+      // of silently switching to a different API contract.
+      const contractPath = openapiPath
+        ? resolveWorkspaceFile(workspaceRoot, openapiPath)
+        : await resolveInstalledSdkOpenApiPath(workspaceRoot);
+
+      if (!contractPath) {
+        throw new Error(
+          "The public OpenAPI contract was not found in the installed @centralmacatuba/api package. Install that SDK in the workspace or set centralMacatuba.apiLsp.openapiPath to a local OpenAPI JSON/YAML file."
+        );
+      }
+
+      apiIndex = await loadOpenApiIndex(contractPath);
+      loadedContractPath = contractPath;
+      connection.console.info(
+        `Loaded Central Macatuba OpenAPI ${apiIndex.version} from ${openapiPath ? "configured workspace file" : "installed SDK"}.`
+      );
     } catch (error) {
       loadError = error instanceof Error ? error.message : String(error);
+      connection.console.warn(`Unable to load the Central Macatuba OpenAPI contract: ${loadError}`);
     }
   }
+
   for (const document of documents.all()) {
     if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
   }
@@ -76,7 +91,7 @@ function validateDocument(document: TextDocument): void {
     diagnostics.push({
       severity: DiagnosticSeverity.Warning,
       range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
-      message: `Central Macatuba OpenAPI contract unavailable: ${loadError}`,
+      message: `Contrato OpenAPI da Central Macatuba indisponível: ${loadError}`,
       source: "centralmacatuba-api-lsp"
     });
   } else if (apiIndex) {
@@ -91,7 +106,7 @@ function validateDocument(document: TextDocument): void {
             start: { line: request.line, character: request.targetStart },
             end: { line: request.line, character: request.targetEnd }
           },
-          message: `Path '${pathOnly}' is not present in the configured public OpenAPI document.`,
+          message: `O caminho '${pathOnly}' não existe no documento OpenAPI público carregado.`,
           source: "centralmacatuba-api-lsp"
         });
       } else if (!operations.some((operation) => operation.method === request.method)) {
@@ -101,7 +116,7 @@ function validateDocument(document: TextDocument): void {
             start: { line: request.line, character: 0 },
             end: { line: request.line, character: request.targetEnd }
           },
-          message: `HTTP method '${request.method.toUpperCase()}' is not defined for '${pathOnly}'.`,
+          message: `O método HTTP '${request.method.toUpperCase()}' não está definido para '${pathOnly}'.`,
           source: "centralmacatuba-api-lsp"
         });
       }
@@ -160,8 +175,8 @@ connection.onCompletion((params) => {
       label: parameter.name,
       insertText: `${parameter.name}=`,
       kind: CompletionItemKind.Property,
-      detail: `${parameter.required ? "required" : "optional"} query parameter${parameter.type ? ` · ${parameter.type}` : ""}`,
-      documentation: parameter.description ?? (parameter.enumValues ? `Allowed values: ${parameter.enumValues.join(", ")}` : undefined),
+      detail: `${parameter.required ? "obrigatório" : "opcional"} · parâmetro de query${parameter.type ? ` · ${parameter.type}` : ""}`,
+      documentation: parameter.description ?? (parameter.enumValues ? `Valores permitidos: ${parameter.enumValues.join(", ")}` : undefined),
       sortText: parameter.required ? `0:${parameter.name}` : `1:${parameter.name}`
     }));
   }
@@ -185,12 +200,12 @@ connection.onHover((params) => {
       `**${operation.method.toUpperCase()} ${operation.path}**`,
       operation.summary,
       operation.description,
-      operation.operationId ? `Operation ID: \`${operation.operationId}\`` : undefined
+      operation.operationId ? `ID da operação: \`${operation.operationId}\`` : undefined
     ].filter(Boolean).join("\n\n");
     return { contents: { kind: MarkupKind.Markdown, value: content } };
   }
   if (getOperationsForPath(apiIndex, request.target).length > 0) {
-    return { contents: { kind: MarkupKind.Markdown, value: "This path exists in the public OpenAPI contract, but this HTTP method is not defined for it." } };
+    return { contents: { kind: MarkupKind.Markdown, value: "Este caminho existe no contrato OpenAPI público, mas o método HTTP informado não está definido para ele." } };
   }
   return null;
 });
