@@ -248,8 +248,8 @@ export function getSdkCompletions(index: SdkTypeIndex, text: string, offset: num
 export function getSdkHover(index: SdkTypeIndex, text: string, offset: number): SdkMember | undefined {
   const left = text.slice(0, offset);
   const right = text.slice(offset);
-  const leftChain = /[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*\\.?$/.exec(left)?.[0] ?? "";
-  const rightWord = /^[\\w$]*/.exec(right)?.[0] ?? "";
+  const leftChain = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\.?$/.exec(left)?.[0] ?? "";
+  const rightWord = /^[\w$]*/.exec(right)?.[0] ?? "";
   const expressionEnd = offset + rightWord.length;
   if (!leftChain || !rightWord && left.endsWith(".")) return undefined;
   return getExpressionContext(index, text, expressionEnd)?.member;
