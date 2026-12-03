@@ -16,6 +16,7 @@ import {
 } from "./openapi/index.js";
 import {
   completePaths,
+  completeQueryParameters,
   findOperation,
   getOperationsForPath,
   getRequestAtPosition,
@@ -124,7 +125,7 @@ connection.onInitialize((params) => {
   return {
     capabilities: {
       textDocumentSync: 2,
-      completionProvider: { triggerCharacters: ["/"] },
+      completionProvider: { triggerCharacters: ["/", "?", "&"] },
       hoverProvider: true
     },
     serverInfo: { name: "Central Macatuba API Language Server", version: "0.1.0" }
@@ -154,6 +155,16 @@ connection.onCompletion((params) => {
   const request = getRequestAtPosition(document.getText(), params.position);
   if (!request || params.position.character < request.targetStart) return [];
   const prefix = request.target.slice(0, Math.max(0, params.position.character - request.targetStart));
+  if (prefix.includes("?")) {
+    return completeQueryParameters(apiIndex, request.method, prefix).map((parameter) => ({
+      label: parameter.name,
+      insertText: `${parameter.name}=`,
+      kind: CompletionItemKind.Property,
+      detail: `${parameter.required ? "required" : "optional"} query parameter${parameter.type ? ` · ${parameter.type}` : ""}`,
+      documentation: parameter.description ?? (parameter.enumValues ? `Allowed values: ${parameter.enumValues.join(", ")}` : undefined),
+      sortText: parameter.required ? `0:${parameter.name}` : `1:${parameter.name}`
+    }));
+  }
   return completePaths(apiIndex, prefix).map((operation) => ({
     label: operation.path,
     kind: CompletionItemKind.Reference,
