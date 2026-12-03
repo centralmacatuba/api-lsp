@@ -24,7 +24,6 @@ pnpm build
 - Comunicação LSP por stdio.
 - Carregamento de documentos OpenAPI 3.x em JSON ou YAML.
 - Configuração explícita de contrato OpenAPI local.
-- Descoberta opcional do contrato incluído no pacote público de SDK instalado.
 - Autocomplete de caminhos e documentação contextual (hover) em arquivos `.http` e `.rest`.
 - Correspondência de caminhos concretos com parâmetros de rota, como `/api/items/{itemId}`.
 - Suporte a caminhos relativos e URLs HTTP absolutas.
