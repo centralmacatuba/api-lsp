@@ -33,6 +33,8 @@ pnpm build
 - Diagnósticos para caminhos inexistentes, métodos HTTP não suportados e parâmetros de query obrigatórios ausentes.
 - Avisos para operações marcadas como depreciadas no OpenAPI.
 - Document Symbols para navegar pelas requisições de um arquivo HTTP.
+- Autocomplete de namespaces e métodos da SDK TypeScript a partir das declarações públicas instaladas.
+- Hover de métodos da SDK com assinaturas e documentação JSDoc.
 - Validação estrutural de parâmetros de rota, parâmetros malformados e versão OpenAPI.
 - Resolução de referências locais `$ref` para parâmetros; referências externas são rejeitadas para manter o carregamento offline.
 - Limite de 10 MiB para o arquivo de contrato e proteção contra escapes do workspace por caminhos e symlinks.
@@ -73,7 +75,7 @@ GET https://api.example.test/api/items/123
 
 Autocomplete, hover e diagnósticos usam os caminhos e operações presentes no documento OpenAPI selecionado.
 
-A inteligência de namespaces e métodos TypeScript da SDK, navegação avançada e code actions permanecem em desenvolvimento; não substituem o servidor de linguagem nativo do editor.
+A inteligência TypeScript complementa o servidor de linguagem nativo do editor. Para ativá-la, o workspace deve ter `typescript` instalado e importar `CentralMacatubaSDK` de `@centralmacatuba/api`; as sugestões são derivadas das declarações públicas do pacote e não de um catálogo duplicado.
 
 ## Executáveis
 
