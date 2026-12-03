@@ -1,11 +1,9 @@
-import { access, readFile, realpath, stat } from "node:fs/promises";
-import { constants } from "node:fs";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { parse } from "yaml";
 
 export const SDK_PACKAGE_NAME = "@centralmacatuba/api";
-export const SDK_OPENAPI_RELATIVE_PATH = path.join("openapi", "openapi.json");
 export const MAX_OPENAPI_FILE_BYTES = 10 * 1024 * 1024;
 
 export const HTTP_METHODS = [
@@ -221,41 +219,6 @@ export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> 
  * This reads package metadata and a data file only; it never imports or executes
  * the SDK package or any of its modules.
  */
-export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Promise<string | undefined> {
-  const requireFromWorkspace = createRequire(path.join(path.resolve(workspaceRoot), "__centralmacatuba_api_lsp__.cjs"));
-  let entryPoint: string;
-  try {
-    entryPoint = requireFromWorkspace.resolve(SDK_PACKAGE_NAME);
-  } catch {
-    return undefined;
-  }
-
-  let directory = path.dirname(entryPoint);
-  for (let depth = 0; depth < 8; depth += 1) {
-    const manifestPath = path.join(directory, "package.json");
-    try {
-      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { name?: unknown };
-      if (manifest.name === SDK_PACKAGE_NAME) {
-        const packageRoot = await realpath(directory);
-        const openapiPath = await realpath(path.join(packageRoot, SDK_OPENAPI_RELATIVE_PATH));
-        const relative = path.relative(packageRoot, openapiPath);
-        if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-          throw new Error("The SDK OpenAPI file must stay inside the installed package.");
-        }
-        await access(openapiPath, constants.R_OK);
-        return openapiPath;
-      }
-    } catch {
-      // Continue walking: the resolved entry may live in a nested dist folder.
-    }
-
-    const parent = path.dirname(directory);
-    if (parent === directory) break;
-    directory = parent;
-  }
-  return undefined;
-}
-
 function assertInsideWorkspace(root: string, candidate: string): void {
   const relative = path.relative(root, candidate);
   if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
