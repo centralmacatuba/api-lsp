@@ -314,7 +314,8 @@ connection.onReferences((params) => {
   const offsets = getSdkReferences(sdkIndex, document.getText(), document.offsetAt(params.position));
   return offsets.map((offset) => {
     const start = document.positionAt(offset);
-    const end = document.positionAt(offset + document.getText().slice(offset).match(/^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*/)?.[0].length!);
+    const expression = document.getText().slice(offset).match(/^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*/)?.[0] ?? "";
+    const end = document.positionAt(offset + expression.length);
     return { uri: document.uri, range: { start, end } };
   });
 });
