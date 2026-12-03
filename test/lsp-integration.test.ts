@@ -13,7 +13,7 @@ interface JsonRpcMessage {
   error?: unknown;
 }
 
-function createMessageReader(stream: NodeJS.ReadableStream) {
+function createMessageReader(stream: NodeJS.ReadableStream, getStderr: () => string) {
   let buffer = Buffer.alloc(0);
   const messages: JsonRpcMessage[] = [];
   const waiters: Array<{
@@ -62,7 +62,7 @@ function createMessageReader(stream: NodeJS.ReadableStream) {
           timer: setTimeout(() => {
             const index = waiters.indexOf(waiter);
             if (index >= 0) waiters.splice(index, 1);
-            reject(new Error("Timed out waiting for LSP message."));
+            reject(new Error(`Timed out waiting for LSP message. stderr: ${getStderr()}`));
           }, timeoutMs)
         };
         waiters.push(waiter);
@@ -102,9 +102,9 @@ describe("LSP stdio integration", () => {
     const serverPath = path.join(process.cwd(), "dist", "server.js");
     const child = spawn(process.execPath, [serverPath], { stdio: ["pipe", "pipe", "pipe"] });
     if (!child.stdin || !child.stdout) throw new Error("LSP process pipes were not created.");
-    const reader = createMessageReader(child.stdout);
     let stderr = "";
     child.stderr?.on("data", (chunk) => { stderr += String(chunk); });
+    const reader = createMessageReader(child.stdout, () => stderr);
 
     try {
       send(child, {
