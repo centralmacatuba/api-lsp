@@ -1,7 +1,6 @@
 import { fileURLToPath } from "node:url";
 import {
   createConnection,
-  ProposedFeatures,
   TextDocuments,
   CompletionItemKind,
   DiagnosticSeverity,
@@ -25,7 +24,7 @@ import {
   requestPath
 } from "./http/requests.js";
 
-const connection = createConnection(ProposedFeatures.all);
+const connection = createConnection(process.stdin, process.stdout);
 const documents = new TextDocuments(TextDocument);
 
 let workspaceRoot: string | undefined;
