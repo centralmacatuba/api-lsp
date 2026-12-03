@@ -6,7 +6,8 @@ import {
   DiagnosticSeverity,
   MarkupKind,
   type Diagnostic
-} from "vscode-languageserver";
+  ProposedFeatures,
+} from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   loadOpenApiIndex,
@@ -24,7 +25,7 @@ import {
   requestPath
 } from "./http/requests.js";
 
-const connection = createConnection(process.stdin, process.stdout);
+const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
 
 let workspaceRoot: string | undefined;
