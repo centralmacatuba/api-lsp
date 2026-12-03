@@ -43,7 +43,7 @@ A implementação é estática: não realiza chamadas a APIs em execução, não
 
 ## Contrato OpenAPI
 
-### Caminho explícito
+### Caminho obrigatório
 
 Configure `centralMacatuba.apiLsp.openapiPath` com um caminho relativo à raiz do workspace:
 
@@ -55,13 +55,9 @@ Configure `centralMacatuba.apiLsp.openapiPath` com um caminho relativo à raiz d
 
 A mesma opção pode ser enviada em `initializationOptions.openapiPath`.
 
-O caminho explícito tem prioridade sobre a descoberta automática. Caminhos que escapem da raiz do workspace são rejeitados. Se o caminho configurado estiver ausente ou inválido, o servidor apresenta o erro em vez de trocar silenciosamente de contrato.
+O contrato deve existir como arquivo local do workspace. Se o caminho estiver ausente ou inválido, o servidor apresenta um diagnóstico acionável. O LSP não procura o contrato em pacotes instalados, não lê arquivos OpenAPI embarcados na SDK, não acessa repositórios remotos e não baixa especificações automaticamente.
 
-### Descoberta de SDK
-
-Quando não há caminho explícito, o servidor pode localizar o contrato distribuído dentro do pacote público de SDK instalado no workspace. A descoberta usa a resolução de módulos e a leitura do manifesto do pacote; não importa subpaths não exportados, não executa código da SDK e não baixa arquivos pela rede.
-
-Se o pacote instalado não distribuir um contrato, configure um arquivo OpenAPI local. O LSP não instala dependências nem busca especificações automaticamente.
+Referências locais `$ref` para parâmetros são resolvidas. Referências externas de parâmetros (`$ref` por URL) não são carregadas; use referências locais ou definições inline.
 
 ## Formato HTTP
 
