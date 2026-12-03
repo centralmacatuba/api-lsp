@@ -100,7 +100,7 @@ describe("LSP stdio integration", () => {
     }));
 
     const serverPath = path.join(process.cwd(), "dist", "server.js");
-    const child = spawn(process.execPath, [serverPath], { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [serverPath, "--stdio"], { stdio: ["pipe", "pipe", "pipe"] });
     if (!child.stdin || !child.stdout) throw new Error("LSP process pipes were not created.");
     let stderr = "";
     child.stderr?.on("data", (chunk) => { stderr += String(chunk); });
