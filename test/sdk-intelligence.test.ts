@@ -78,6 +78,12 @@ client.resources.avisos.`;
     const methods = getSdkCompletions(index!, methodSource, methodSource.length);
     expect(methods.map((member) => member.name)).toEqual(["verificar", "pesquisar"]);
     expect(methods.every((member) => member.kind === "method")).toBe(true);
+
+    const aliasedSource = `import { CentralMacatubaSDK as CM } from "@centralmacatuba/api";
+const api = new CM();
+api.resources.`;
+    expect(getSdkCompletions(index!, aliasedSource, aliasedSource.length).map((member) => member.name))
+      .toEqual(["avisos", "tempo"]);
   });
 
   it("provides method hover from declaration types and JSDoc", async () => {
@@ -87,7 +93,8 @@ client.resources.avisos.`;
     const source = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
 const client = new CentralMacatubaSDK();
 client.resources.avisos.verificar`;
-    const hover = getSdkHover(index!, source, source.length);
+    const hoverOffset = source.lastIndexOf("verificar") + 3;
+    const hover = getSdkHover(index!, source, hoverOffset);
     expect(hover).toMatchObject({
       name: "verificar",
       kind: "method",
