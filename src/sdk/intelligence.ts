@@ -1,5 +1,6 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import type * as TypeScript from "typescript";
 
@@ -10,6 +11,7 @@ export interface SdkMember {
   documentation?: string;
   deprecated: boolean;
   members: SdkMember[];
+  definition?: { uri: string; range: { start: { line: number; character: number }; end: { line: number; character: number } } };
 }
 
 export interface SdkTypeIndex {
@@ -85,13 +87,23 @@ function buildMembers(
         : buildMembers(ts, checker, checker.getPropertiesOfType(type), depth + 1, nextAncestors);
       const documentation = ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim();
       const deprecated = symbol.getJsDocTags(checker).some((tag) => tag.name === "deprecated");
+      const sourceFile = declaration.getSourceFile();
+      const start = sourceFile.getLineAndCharacterOfPosition(declaration.getStart(sourceFile));
+      const end = sourceFile.getLineAndCharacterOfPosition(declaration.getEnd());
       return {
         name: symbol.getName(),
         kind: signatures.length ? "method" : children.length ? "namespace" : "property",
         type: checker.typeToString(type, declaration, ts.TypeFormatFlags.NoTruncation),
         ...(documentation ? { documentation } : {}),
         deprecated,
-        members: children
+        members: children,
+        definition: {
+          uri: pathToFileURL(sourceFile.fileName).toString(),
+          range: {
+            start: { line: start.line, character: start.character },
+            end: { line: end.line, character: end.character }
+          }
+        }
       };
     });
 }
@@ -279,4 +291,19 @@ export function getSdkHover(index: SdkTypeIndex, text: string, offset: number): 
   const expressionEnd = offset + rightWord.length;
   if (!leftChain || !rightWord && left.endsWith(".")) return undefined;
   return getExpressionContext(index, text, expressionEnd)?.member;
+}
+
+
+export function getSdkReferences(index: SdkTypeIndex, text: string, offset: number): number[] {
+  const left = text.slice(0, offset);
+  const right = text.slice(offset);
+  const leftChain = /[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*\\.?$/.exec(left)?.[0] ?? "";
+  const rightWord = /^[\\w$]*/.exec(right)?.[0] ?? "";
+  const expressionEnd = offset + rightWord.length;
+  if (!leftChain || !rightWord && left.endsWith(".")) return [];
+  const expression = text.slice(offset - leftChain.length, expressionEnd).replace(/\\.$/, "");
+  if (!getExpressionContext(index, text, expressionEnd)?.member || !expression.includes(".")) return [];
+  const escaped = expression.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+  const matcher = new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, "g");
+  return [...text.matchAll(matcher)].flatMap((match) => match.index === undefined ? [] : [match.index]);
 }
