@@ -14,9 +14,11 @@ A implementação não deve manter um catálogo manual duplicado dos endpoints d
 2. **OpenAPI:** documento público OpenAPI 3.1.2 mantido em `centralmacatuba/api`. É a fonte oficial de caminhos HTTP, métodos, parâmetros, schemas, segurança e respostas.
 3. **Documentação:** documentação oficial da API/SDK, utilizada para explicações no hover e links.
 
-O `package.json` da SDK inclui `openapi/openapi.json` na lista `files`, portanto o contrato é distribuído junto com o pacote npm. A integração automática do LSP deve aproveitar esse arquivo quando a SDK estiver instalada, evitando exigir que o usuário copie ou informe manualmente o contrato. A configuração explícita continuará disponível para substituições e contratos locais.
+O `package.json` da SDK inclui `openapi/openapi.json` na lista `files`, portanto o contrato é distribuído junto com o pacote npm. O LSP agora descobre esse arquivo automaticamente na instalação local de `@centralmacatuba/api`, sem exigir que o usuário copie ou informe manualmente o contrato. A configuração explícita continua disponível e tem prioridade para contratos locais ou personalizados.
 
-A SDK declara Node.js >=18, exports ESM/CJS e declarações geradas em `dist/index.d.ts`. O LSP é um executável separado e pode exigir uma versão mais recente do Node.js; esse requisito deve ser documentado explicitamente.
+A descoberta resolve a entrada pública do pacote pelo mecanismo de resolução Node.js e procura o manifesto do pacote para localizar `openapi/openapi.json`. Isso também funciona com a estrutura de dependências do pnpm. O LSP não importa subpaths não exportados, não executa código da SDK e não baixa arquivos pela rede.
+
+A SDK declara Node.js >=18, exports ESM/CJS e declarações geradas em `dist/index.d.ts`. O LSP é um executável separado e exige Node.js 22 ou superior.
 
 ## 3. Limites entre repositórios
 
@@ -47,18 +49,18 @@ As versões exatas das dependências devem ser selecionadas e travadas durante a
 1. Iniciar um processo LSP por stdio.
 2. Implementar inicialização, encerramento e saída do protocolo.
 3. Ler configuração do workspace, incluindo caminho opcional para um arquivo OpenAPI.
-4. Carregar e validar o contrato OpenAPI público configurado, sem acesso à rede por padrão.
-5. Oferecer autocomplete e hover de caminhos da API em documentos HTTP (`.http` / `.rest`).
-6. Oferecer autocomplete de parâmetros de query definidos no nível da rota e da operação OpenAPI.
-7. Diagnosticar caminhos desconhecidos e métodos HTTP não suportados.
-8. Informar claramente quando o contrato OpenAPI estiver ausente ou inválido, sem encerrar o servidor inesperadamente.
-9. Adicionar testes unitários para carregamento de metadados, autocomplete, hover e diagnósticos.
-10. Documentar instalação, configuração, capacidades, limites de segurança e limitações.
+4. Descobrir automaticamente o contrato OpenAPI da SDK instalada; usar o caminho explicitamente configurado quando fornecido.
+5. Carregar e validar o contrato OpenAPI local, sem acesso à rede.
+6. Oferecer autocomplete e hover de caminhos da API em documentos HTTP (`.http` / `.rest`).
+7. Oferecer autocomplete de parâmetros de query definidos no nível da rota e da operação OpenAPI.
+8. Diagnosticar caminhos desconhecidos e métodos HTTP não suportados.
+9. Informar claramente quando o contrato OpenAPI estiver ausente ou inválido, sem encerrar o servidor inesperadamente.
+10. Adicionar testes unitários para descoberta da SDK, carregamento de metadados, autocomplete, hover e diagnósticos.
+11. Documentar instalação, configuração, capacidades, limites de segurança e limitações.
 
 ## 6. Funcionalidades posteriores
 
 - Autocomplete e hover com reconhecimento da SDK em TypeScript/JavaScript, derivados das declarações públicas instaladas de `@centralmacatuba/api` e do TypeScript Type Checker.
-- Descoberta automática do `openapi/openapi.json` distribuído pela SDK, com prioridade para configuração explícita do usuário.
 - Diagnósticos de compatibilidade entre SDK e OpenAPI.
 - Ir para definição e localizar referências quando houver localizações estáveis.
 - Code actions e correções rápidas somente quando puderem ser geradas com segurança.
@@ -91,8 +93,6 @@ Não copiados:
 - **Release:** publicação npm, Changesets, OIDC e GitHub Packages são prematuros antes da estabilização do pacote.
 - **Sincronização de arquivos gerados da SDK:** não há fontes geradas equivalentes neste repositório.
 
-O CI comum instala temporariamente com `pnpm install --no-frozen-lockfile` até que o lockfile seja criado e revisado. Depois da sincronização, o CI poderá ser alterado para instalação congelada e cache. A auditoria também deve ser acompanhada para evitar falhas por vulnerabilidades transitivas sem avaliação.
-
 ## 9. Sequência de entrega
 
 1. Registrar este plano na branch principal (`principal`).
@@ -110,13 +110,16 @@ Concluído em `feat/openapi-lsp-foundation`:
 - Correspondência de caminhos concretos com parâmetros de rota OpenAPI.
 - Suporte a URLs HTTP absolutas e caminhos iniciados por barra.
 - Autocomplete de parâmetros de query do OpenAPI, incluindo parâmetros de rota e operação, sem repetir parâmetros já presentes.
-- Tratamento de workspace sem URI `file:` e limpeza da configuração do contrato.
+- Descoberta automática de `openapi/openapi.json` no pacote instalado `@centralmacatuba/api`, usando a resolução de módulos Node.js e sem importar subpaths não exportados.
+- Prioridade da configuração explícita `centralMacatuba.apiLsp.openapiPath` sobre a descoberta automática; erros no caminho explicitamente configurado são apresentados em vez de acionar fallback silencioso.
+- Diagnóstico orientando a instalar a SDK ou configurar um contrato local quando nenhum contrato for encontrado.
+- Testes para descoberta bem-sucedida, SDK ausente, contrato não incluído no pacote e caminhos do workspace.
 - Executável principal `centralmacatuba-api-lsp` e alias `cm-api-lsp`, apontando para a mesma entrada.
 - Testes para parâmetros de caminho, URLs absolutas, autocomplete de query e nomes dos executáveis.
 - Workflow CI com SHAs fixados.
 - Dependabot semanal.
 - Workflow manual de sincronização do pnpm lockfile, adaptado do workflow da SDK.
-- README traduzido para português brasileiro.
+- README atualizado em português brasileiro com instruções da descoberta automática.
 
 Ainda não validado em ambiente com dependências instaladas:
 - Typecheck, suíte Vitest, build tsup e pacote npm.
@@ -124,14 +127,13 @@ Ainda não validado em ambiente com dependências instaladas:
 - Instalação congelada com o lockfile gerado.
 
 Ainda não implementado:
-- Descoberta automática do OpenAPI incluído na SDK.
 - Inteligência TypeScript baseada nas declarações públicas da SDK.
 
 ## 11. Critérios de aceitação do primeiro marco
 
 - Instalação pnpm limpa e build bem-sucedido.
-- Testes cobrindo metadados OpenAPI e recursos de documentos HTTP.
+- Testes cobrindo descoberta da SDK, metadados OpenAPI e recursos de documentos HTTP.
 - Executável inicia por stdio e encerra corretamente.
-- Contrato ausente/inválido produz diagnóstico acionável em vez de crash.
+- SDK ausente ou contrato inválido produz diagnóstico acionável em vez de crash.
 - Nenhuma requisição à API de produção ou credencial é necessária.
 - Nenhum PR é criado como parte deste marco.
