@@ -40,7 +40,7 @@ async function findPackageRoot(entryPoint: string, packageName: string): Promise
   return undefined;
 }
 
-function findDeclarationFile(ts: typeof TypeScript, source: TypeScript.SourceFile, className: string): TypeScript.ClassDeclaration | undefined {
+function findDeclarationFile(ts: typeof import("typescript"), source: TypeScript.SourceFile, className: string): TypeScript.ClassDeclaration | undefined {
   let result: TypeScript.ClassDeclaration | undefined;
   const visit = (node: TypeScript.Node): void => {
     if (result) return;
@@ -55,7 +55,7 @@ function findDeclarationFile(ts: typeof TypeScript, source: TypeScript.SourceFil
 }
 
 function buildMembers(
-  ts: typeof TypeScript,
+  ts: typeof import("typescript"),
   checker: TypeScript.TypeChecker,
   symbols: readonly TypeScript.Symbol[],
   depth = 0,
@@ -96,7 +96,7 @@ function buildMembers(
     });
 }
 
-function getSdkVariableAliases(ts: typeof TypeScript, source: TypeScript.SourceFile): Set<string> {
+function getSdkVariableAliases(ts: typeof import("typescript"), source: TypeScript.SourceFile): Set<string> {
   const aliases = new Set<string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
@@ -113,7 +113,7 @@ function getSdkVariableAliases(ts: typeof TypeScript, source: TypeScript.SourceF
 }
 
 function isSdkInstanceVariable(
-  ts: typeof TypeScript,
+  ts: typeof import("typescript"),
   source: TypeScript.SourceFile,
   variableName: string,
   aliases: Set<string>
@@ -184,10 +184,14 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
 export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIndex | undefined> {
   const requireFromWorkspace = createRequire(path.join(path.resolve(workspaceRoot), "__centralmacatuba_api_lsp__.cjs"));
   let sdkEntry: string;
-  let ts: typeof TypeScript;
+  let ts: typeof import("typescript");
   try {
     sdkEntry = requireFromWorkspace.resolve("@centralmacatuba/api");
-    ts = requireFromWorkspace("typescript") as typeof TypeScript;
+    try {
+      ts = requireFromWorkspace("typescript") as typeof import("typescript");
+    } catch {
+      ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
+    }
   } catch {
     return undefined;
   }
