@@ -61,6 +61,7 @@ jobs:
       - name: Build and verify package
         run: |
           pnpm build
+          pnpm test:integration
           pnpm pack --dry-run
 
       - name: Commit and push lockfile when changed
