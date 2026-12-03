@@ -11,10 +11,10 @@ O LSP complementa os servidores de linguagem dos editores; não substitui o Type
 O projeto trabalha exclusivamente com artefatos públicos ou fornecidos pelo próprio usuário do workspace:
 
 1. **Contrato OpenAPI local:** arquivo JSON/YAML indicado pela configuração do workspace.
-2. **SDK pública instalada:** pacote npm público e suas declarações TypeScript distribuídas, quando disponíveis.
+2. **SDK pública instalada:** pacote npm público e somente suas declarações TypeScript distribuídas, quando disponíveis.
 3. **Documentação pública:** documentação explicitamente publicada pelo mantenedor do pacote ou informada pelo workspace.
 
-O LSP não depende de repositórios de implementação de serviços, não acessa seus históricos, não baixa código-fonte privado e não replica catálogos internos. O contrato deve ser fornecido pelo usuário ou distribuído como artefato público e documentado por seu pacote consumidor.
+O LSP não depende de repositórios de implementação de serviços, não acessa seus históricos, não baixa código-fonte privado e não replica catálogos internos. O contrato OpenAPI deve ser fornecido explicitamente pelo usuário como arquivo local do workspace. O LSP não procura nem lê cópias do contrato dentro do pacote SDK.
 
 ## 3. Limites entre componentes
 
@@ -44,7 +44,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Servidor LSP por stdio.
 - Carregamento de contratos OpenAPI 3.x JSON/YAML.
 - Configuração explícita de caminho OpenAPI dentro do workspace.
-- Descoberta opcional do contrato incluído no pacote SDK público instalado.
+
 - Autocomplete de caminhos e parâmetros de query em arquivos `.http` e `.rest`.
 - Correspondência de caminhos concretos com templates OpenAPI.
 - Hover de operações.
@@ -115,7 +115,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Typecheck, testes, build e empacotamento aprovados em Node.js 22 e 24.
 - Servidor inicia e encerra pelo protocolo LSP.
 - Contrato ausente ou inválido gera diagnóstico acionável, sem crash.
-- A descoberta de SDK é limitada ao pacote público instalado e não executa seu código.
+- A análise da SDK é limitada às declarações TypeScript públicas instaladas e não executa seu código.
 - Nenhum segredo, código ou arquivo de implementação privada é incluído no repositório ou no pacote npm.
 - Nenhuma integração externa é necessária para uso básico.
 
