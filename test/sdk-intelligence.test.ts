@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -124,9 +124,7 @@ client.resources.avisos.verificar`;
     await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
     const externalTypes = path.join(external, "index.d.ts");
     await writeFile(externalTypes, "export declare class CentralMacatubaSDK {}");
-    await import("node:fs/promises").then(({ symlink }) =>
-      symlink(externalTypes, path.join(packageRoot, "dist", "index.d.ts"))
-    );
+    await symlink(externalTypes, path.join(packageRoot, "dist", "index.d.ts"));
 
     await expect(loadSdkTypeIndex(workspace)).rejects.toThrow(/inside the installed package/);
   });
