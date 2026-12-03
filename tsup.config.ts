@@ -6,6 +6,7 @@ export default defineConfig({
   platform: "node",
   target: "node22",
   bundle: true,
+  external: ["typescript"],
   splitting: false,
   clean: true,
   sourcemap: true,
