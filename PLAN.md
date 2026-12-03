@@ -10,11 +10,11 @@ O LSP complementa os servidores de linguagem dos editores; não substitui o Type
 
 O projeto trabalha exclusivamente com artefatos públicos ou fornecidos pelo próprio usuário do workspace:
 
-1. **Contrato OpenAPI local:** arquivo JSON/YAML indicado pela configuração do workspace.
-2. **SDK pública instalada:** pacote npm público e somente suas declarações TypeScript distribuídas, quando disponíveis.
+1. **SDK pública instalada:** o pacote npm público `@centralmacatuba/api` é a fonte padrão do contrato `openapi/openapi.json` e das declarações TypeScript públicas.
+2. **Contrato local opcional:** arquivo JSON/YAML indicado por `centralMacatuba.apiLsp.openapiPath`, que substitui a fonte padrão da SDK.
 3. **Documentação pública:** documentação explicitamente publicada pelo mantenedor do pacote ou informada pelo workspace.
 
-O LSP não depende de repositórios de implementação de serviços, não acessa seus históricos, não baixa código-fonte privado e não replica catálogos internos. O contrato OpenAPI deve ser fornecido explicitamente pelo usuário como arquivo local do workspace. O LSP não procura nem lê cópias do contrato dentro do pacote SDK.
+O LSP não depende de repositórios de implementação de serviços, não acessa seus históricos, não baixa código-fonte privado e não replica catálogos internos. O LSP resolve a instalação da SDK pública no workspace e lê somente o contrato `openapi/openapi.json` e as declarações TypeScript que o próprio pacote distribui. Não consulta o repositório privado `centralmacatuba/api` nem qualquer origem remota. Um caminho local explícito pode substituir o contrato da SDK.
 
 ## 3. Limites entre componentes
 
@@ -43,7 +43,8 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 - Servidor LSP por stdio.
 - Carregamento de contratos OpenAPI 3.x JSON/YAML.
-- Configuração explícita de caminho OpenAPI dentro do workspace.
+- SDK pública `@centralmacatuba/api` como fonte padrão do contrato OpenAPI; caminho local explícito opcional.
+- Resolução segura do pacote e do arquivo OpenAPI, com verificação de symlink e limite de tamanho.
 
 - Autocomplete de caminhos e parâmetros de query em arquivos `.http` e `.rest`.
 - Correspondência de caminhos concretos com templates OpenAPI.
@@ -52,7 +53,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Document Symbols para requisições em documentos HTTP.
 - Validação estrutural de caminhos e parâmetros OpenAPI, resolução de `$ref` local para parâmetros, limite de 10 MiB por contrato e bloqueio de escapes por symlinks.
 - Teste de integração LSP por stdio cobrindo initialize, didOpen, diagnostics, documentSymbol, shutdown e exit.
-- Testes unitários para indexação OpenAPI, resolução de caminhos, descoberta do pacote, parsing HTTP e inteligência das declarações públicas da SDK.
+- Testes unitários para indexação OpenAPI, resolução de caminhos, descoberta do pacote e contrato OpenAPI distribuído pela SDK, parsing HTTP e inteligência das declarações públicas.
 - CI para Node.js 22 e 24, typecheck, testes, build e inspeção do pacote.
 - Dependências auditadas e lockfile versionado.
 
@@ -77,10 +78,11 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 ### Marco 3 — advanced-language-features
 
-- Document Symbols para operações em arquivos HTTP.
-- Go to Definition e Find References quando houver origem estável.
-- Diagnósticos de parâmetros obrigatórios, operações depreciadas e incompatibilidades verificáveis.
-- Code Actions apenas quando a correção for inequívoca.
+- [x] Document Symbols para operações em arquivos HTTP.
+- [x] Go to Definition e Find References para membros da SDK com origem em declarações públicas.
+- [x] Diagnósticos de parâmetros obrigatórios e operações depreciadas.
+- [x] Code Action para inserir parâmetros de query obrigatórios ausentes.
+- [ ] Diagnósticos de incompatibilidades entre chamadas SDK e assinaturas: manter o TypeScript Language Server como autoridade e evitar duplicar seu type checker.
 - Suporte a headers e exemplos de requisição quando definidos no contrato.
 
 ### Marco 4 — distribution-integration
@@ -96,7 +98,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Não fazer chamadas HTTP a serviços de produção.
 - Não acessar repositórios privados nem consumir arquivos privados.
 - Não copiar especificações, código, workflows, configurações ou documentação de implementações privadas.
-- Ler apenas arquivos locais selecionados pelo workspace e declarações públicas de pacotes instalados.
+- Ler o contrato OpenAPI e as declarações públicas fornecidos pelo pacote SDK instalado, ou o arquivo local explicitamente selecionado pelo workspace.
 - Restringir caminhos ao workspace e considerar escapes por symlinks.
 - Não registrar conteúdo integral de documentos, headers ou valores potencialmente sensíveis.
 - Manter o funcionamento independente de APM, marketplace e conectividade externa.
@@ -115,7 +117,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Typecheck, testes, build e empacotamento aprovados em Node.js 22 e 24.
 - Servidor inicia e encerra pelo protocolo LSP.
 - Contrato ausente ou inválido gera diagnóstico acionável, sem crash.
-- A análise da SDK é limitada às declarações TypeScript públicas instaladas e não executa seu código.
+- A análise da SDK é limitada ao contrato OpenAPI e às declarações TypeScript públicas distribuídas pelo pacote instalado; não executa o código da SDK.
 - Nenhum segredo, código ou arquivo de implementação privada é incluído no repositório ou no pacote npm.
 - Nenhuma integração externa é necessária para uso básico.
 
