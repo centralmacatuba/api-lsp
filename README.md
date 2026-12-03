@@ -1,90 +1,46 @@
-# API Language Server — implementation plan
+# Central Macatuba API Language Server
 
-## 1. Purpose
+Projeto de servidor independente do **Language Server Protocol (LSP)** para oferecer inteligência estática sobre contratos OpenAPI e declarações públicas de SDKs instaladas em workspaces.
 
-Build `@centralmacatuba/api-lsp`, an independent Language Server Protocol (LSP) implementation that adds Central Macatuba API and SDK awareness to compatible editors and AI coding agents.
+O LSP complementa os servidores de linguagem dos editores. Não substitui o TypeScript Language Server, não executa chamadas a serviços de produção e não exige credenciais.
 
-The server complements the TypeScript/JavaScript language tooling; it does not replace the TypeScript Language Server, execute API requests, or expose private API operations.
+## Fontes de informação
 
-## 2. Sources of truth
+O projeto consome somente artefatos públicos ou arquivos fornecidos pelo usuário do workspace:
 
-The implementation must not maintain a hand-written duplicate of SDK endpoint metadata.
+- Contratos OpenAPI JSON/YAML configurados localmente.
+- Declarações TypeScript distribuídas por pacotes públicos instalados.
+- Documentação explicitamente publicada e disponibilizada ao consumidor.
 
-1. **SDK:** `centralmacatuba/api-sdk`, initially evaluated on PR #1 branch `feat/sdk-inicial`. Its public package is `@centralmacatuba/api`. The SDK exposes typed resource namespaces through `createResources()` and derives request/response types from generated OpenAPI declarations.
-2. **OpenAPI:** the public OpenAPI 3.1.2 document maintained by `centralmacatuba/api`. It is authoritative for HTTP paths, methods, parameters, schemas, security and responses.
-3. **Documentation:** official API/SDK documentation, used for explanatory hover content and links.
+O LSP não acessa repositórios privados, não importa código de implementação de serviços, não replica catálogos internos e não baixa especificações pela rede automaticamente.
 
-The SDK package currently declares Node.js >=18, ESM/CJS exports and a generated `dist/index.d.ts`. The LSP is a separate executable and may use a newer Node.js baseline; its package must state that requirement explicitly.
+## Limites de responsabilidade
 
-## 3. Repository boundaries
+- O LSP fornece recursos de linguagem e diagnósticos estáticos.
+- A SDK é a interface pública tipada para desenvolvedores.
+- O contrato OpenAPI descreve somente as operações que o usuário escolheu disponibilizar no workspace.
+- Servidores MCP, serviços de execução e integrações com produção permanecem componentes separados.
+- APM, marketplace e integrações com editores são opcionais.
 
-- `api`: API implementation and public OpenAPI contract.
-- `api-sdk`: official JavaScript/TypeScript client.
-- `api-lsp`: editor intelligence and static diagnostics.
-- Future MCP server: agent-callable tools, kept separate from LSP.
+## Tecnologias planejadas
 
-The LSP may inspect installed SDK declarations and a configured/local OpenAPI document. It must not import private SDK internals as a runtime contract or call production API endpoints to provide static language intelligence.
-
-## 4. Initial technology choices
-
-- TypeScript, ESM and Node.js 22 or newer.
+- TypeScript, ESM e Node.js 22 ou superior.
 - pnpm 12.12.1.
-- LSP implementation: `vscode-languageserver`.
-- Text document model: `vscode-languageserver-textdocument`.
-- SDK/type analysis: TypeScript Compiler API.
-- OpenAPI parsing/validation: Redocly OpenAPI tooling, with a narrow provider abstraction so parser changes do not affect LSP features.
-- Tests: Vitest, including protocol-level tests.
-- Build: tsup.
-- CI: GitHub Actions with actions pinned to full commit SHAs, least-privilege permissions and no unnecessary publishing credentials.
-- Distribution target: npm package `@centralmacatuba/api-lsp`, executable `cm-api-lsp`.
+- `vscode-languageserver` e `vscode-languageserver-textdocument`.
+- Parser JSON/YAML e análise de declarações públicas TypeScript.
+- Vitest e tsup.
+- GitHub Actions com SHAs completos e permissões mínimas.
 
-Exact dependency versions must be selected and locked during implementation; do not invent an SDK version dependency until the SDK PR is merged and a package release is available.
+## Segurança e privacidade
 
-## 5. MVP scope
+- Nenhuma chave de API, credencial de identidade ou permissão de serviço é necessária.
+- Nenhuma chamada é enviada a serviços de produção.
+- Nenhum código, configuração, segredo ou documentação de implementação privada deve ser copiado para este repositório ou para o pacote npm.
+- O servidor deve respeitar a raiz do workspace, inclusive contra escapes por symlinks.
+- Logs e diagnósticos não devem expor conteúdo sensível dos documentos.
 
-1. Start an LSP process over stdio.
-2. Advertise and implement initialization, shutdown and exit lifecycle.
-3. Read workspace configuration, including an optional OpenAPI file path.
-4. Load and validate the configured public OpenAPI document without network access by default.
-5. Provide completion and hover for API paths in HTTP request documents (`.http` / `.rest`) based on loaded OpenAPI metadata.
-6. Provide diagnostics for unknown HTTP methods/paths and malformed request targets where reliable.
-7. Publish clear diagnostics when the OpenAPI file is missing or invalid, without crashing the language server.
-8. Add unit tests for metadata loading, completion, hover, diagnostics and server lifecycle.
-9. Document installation, configuration, supported capabilities, security boundaries and limitations.
+## Plano de implementação
 
-## 6. Follow-up scope
+Consulte `PLAN.md` na branch de desenvolvimento para o escopo detalhado, critérios de aceitação e progresso dos marcos.
 
-- TypeScript/JavaScript SDK-aware completion and hover, derived from the installed `@centralmacatuba/api` declaration surface and TypeScript type checker.
-- SDK/OpenAPI compatibility diagnostics (for example, methods present in one source but absent from the other).
-- Go-to-definition and references where stable source locations exist.
-- Code actions and quick fixes only when they can be generated safely.
-- JSON/YAML OpenAPI editing support.
-- APM LSP registration and an Agent Marketplace package after the executable and installation story are stable.
-
-## 7. Compatibility and safety requirements
-
-- LSP is static tooling: no API key, CM ID token, SOS permission, or production request is needed.
-- Never suggest or expose secrets in completions, hover text, logs or diagnostics.
-- Never infer private endpoints from server internals; consume only the public OpenAPI contract and public SDK declarations.
-- Avoid duplicate diagnostics and handle document changes/cancellation.
-- Respect workspace boundaries and validate configured file paths.
-- Keep TypeScript language intelligence delegated to the editor's normal TypeScript tooling.
-- Keep the server usable independently of APM; APM is an optional distribution/configuration integration.
-
-## 8. Delivery sequence
-
-1. Commit this plan to the repository's default branch (`principal`).
-2. Create an implementation branch from that planning commit.
-3. Build the LSP foundation and first tested OpenAPI-backed HTTP features on the implementation branch.
-4. Add CI and documentation, then validate package build and tests.
-5. Review SDK PR #1 and the public OpenAPI contract again before implementing SDK declaration introspection.
-6. Do not open a pull request or merge without explicit authorization.
-
-## 9. Acceptance criteria for the first implementation milestone
-
-- A clean pnpm install and build succeed.
-- Unit tests cover the initial OpenAPI metadata and HTTP document features.
-- The executable starts over stdio and exits cleanly.
-- Missing/invalid OpenAPI input produces actionable diagnostics rather than a crash.
-- No production API requests or credentials are required.
-- No pull request is created as part of this milestone.
+Nenhum PR, merge ou publicação npm é realizado sem autorização explícita.
