@@ -19,7 +19,8 @@ import {
   findOperation,
   getOperationsForPath,
   getRequestAtPosition,
-  parseRequestLines
+  parseRequestLines,
+  requestPath
 } from "./http/requests.js";
 
 const connection = createConnection(ProposedFeatures.all);
@@ -79,8 +80,8 @@ function validateDocument(document: TextDocument): void {
     });
   } else if (apiIndex) {
     for (const request of parseRequestLines(document.getText())) {
-      const pathOnly = request.target.split(/[?#]/, 1)[0] ?? request.target;
-      if (!pathOnly.startsWith("/") && !/^https?:\/\//i.test(pathOnly)) continue;
+      const pathOnly = requestPath(request.target);
+      if (!pathOnly.startsWith("/")) continue;
       const operations = getOperationsForPath(apiIndex, request.target);
       if (operations.length === 0) {
         diagnostics.push({
