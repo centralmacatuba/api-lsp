@@ -1,4 +1,4 @@
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import type * as TypeScript from "typescript";
@@ -202,7 +202,7 @@ export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Pro
   if (!isInside(packageRoot, resolved)) {
     throw new Error("The SDK OpenAPI contract must stay inside the installed public package.");
   }
-  const info = await (await import("node:fs/promises")).stat(resolved);
+  const info = await stat(resolved);
   if (!info.isFile()) return undefined;
   return resolved;
 }
