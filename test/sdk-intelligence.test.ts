@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   getSdkCompletions,
   getSdkHover,
-  loadSdkTypeIndex
+  loadSdkTypeIndex,
+  resolveInstalledSdkOpenApiPath
 } from "../src/sdk/intelligence.js";
 
 const temporaryDirectories: string[] = [];
@@ -19,6 +20,7 @@ async function createWorkspace(): Promise<string> {
 async function installSdkFixture(workspace: string): Promise<void> {
   const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
   await mkdir(path.join(packageRoot, "dist"), { recursive: true });
+  await mkdir(path.join(packageRoot, "openapi"), { recursive: true });
   await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
     name: "@centralmacatuba/api",
     type: "module",
@@ -33,6 +35,11 @@ async function installSdkFixture(workspace: string): Promise<void> {
   }));
   await writeFile(path.join(packageRoot, "dist", "index.js"), "export {};");
   await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
+  await writeFile(path.join(packageRoot, "openapi", "openapi.json"), JSON.stringify({
+    openapi: "3.1.2",
+    info: { title: "Public SDK fixture", version: "1.0.0" },
+    paths: {}
+  }));
   await writeFile(path.join(packageRoot, "dist", "index.d.ts"), `
     export declare class CentralMacatubaSDK {
       readonly resources: {
@@ -127,6 +134,20 @@ client.resources.avisos.verificar`;
     await symlink(externalTypes, path.join(packageRoot, "dist", "index.d.ts"));
 
     await expect(loadSdkTypeIndex(workspace)).rejects.toThrow(/inside the installed package/);
+  });
+
+  it("resolves the OpenAPI contract shipped by the installed public SDK", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    const contractPath = await resolveInstalledSdkOpenApiPath(workspace);
+    expect(contractPath).toBe(path.join(workspace, "node_modules", "@centralmacatuba", "api", "openapi", "openapi.json"));
+  });
+
+  it("returns undefined when the installed SDK does not ship an OpenAPI contract", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    await rm(path.join(workspace, "node_modules", "@centralmacatuba", "api", "openapi"), { recursive: true });
+    await expect(resolveInstalledSdkOpenApiPath(workspace)).resolves.toBeUndefined();
   });
 
   it("returns undefined when the public SDK is not installed", async () => {
