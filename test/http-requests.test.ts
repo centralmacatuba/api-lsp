@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { completePaths, findOperation, getRequestAtPosition, parseRequestLines } from "../src/http/requests.js";
+import { completePaths, findOperation, getOperationsForPath, getRequestAtPosition, parseRequestLines, requestPath } from "../src/http/requests.js";
 import { createOpenApiIndex } from "../src/openapi/index.js";
 
 const index = createOpenApiIndex({
   openapi: "3.1.2",
   paths: {
     "/api/tempo/verificar": { get: { summary: "Consulta o tempo" } },
-    "/api/jornal/pesquisar": { get: { summary: "Pesquisa o jornal" } }
+    "/api/jornal/pesquisar": { get: { summary: "Pesquisa o jornal" } },
+    "/api/avisos/{avisoId}": {
+      get: { summary: "Consulta um aviso" },
+      delete: { summary: "Remove um aviso" }
+    }
   }
 });
 
@@ -23,5 +27,19 @@ describe("HTTP request helpers", () => {
     expect(findOperation(index, "GET", "/api/tempo/verificar")?.summary).toBe("Consulta o tempo");
     expect(getRequestAtPosition("GET /api/tempo/verificar", { line: 0, character: 7 })?.target)
       .toBe("/api/tempo/verificar");
+  });
+
+  it("matches OpenAPI path parameters without accepting empty segments", () => {
+    expect(findOperation(index, "GET", "/api/avisos/123")?.summary).toBe("Consulta um aviso");
+    expect(getOperationsForPath(index, "/api/avisos/123")).toHaveLength(2);
+    expect(findOperation(index, "GET", "/api/avisos/") ).toBeUndefined();
+    expect(findOperation(index, "GET", "/api/avisos/123/extra")).toBeUndefined();
+  });
+
+  it("extracts paths from absolute URLs and strips query strings", () => {
+    expect(requestPath("https://api.example.test/api/tempo/verificar?cidade=Macatuba"))
+      .toBe("/api/tempo/verificar");
+    expect(findOperation(index, "GET", "https://api.example.test/api/tempo/verificar?x=1")?.summary)
+      .toBe("Consulta o tempo");
   });
 });
