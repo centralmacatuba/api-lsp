@@ -48,7 +48,10 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - Autocomplete de caminhos e parâmetros de query em arquivos `.http` e `.rest`.
 - Correspondência de caminhos concretos com templates OpenAPI.
 - Hover de operações.
-- Diagnósticos para caminhos desconhecidos, métodos não suportados e contrato indisponível/inválido.
+- Diagnósticos para caminhos desconhecidos, métodos não suportados, parâmetros de query obrigatórios ausentes e operações depreciadas.
+- Document Symbols para requisições em documentos HTTP.
+- Validação estrutural de caminhos e parâmetros OpenAPI, limite de 10 MiB por contrato e bloqueio de escapes por symlinks.
+- Teste de integração LSP por stdio cobrindo initialize, didOpen, diagnostics, documentSymbol, shutdown e exit.
 - Testes unitários para indexação OpenAPI, resolução de caminhos, descoberta do pacote e parsing HTTP.
 - CI para Node.js 22 e 24, typecheck, testes, build e inspeção do pacote.
 - Dependências auditadas e lockfile versionado.
@@ -58,7 +61,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 ### Marco 1 — foundation-hardening
 
 - Fortalecer a validação estrutural de OpenAPI e a apresentação de erros.
-- Testar ciclo de vida LSP real por stdio: initialize, initialized, didOpen, diagnostics, shutdown e exit.
+- Validar o teste de ciclo de vida LSP por stdio: initialize, initialized, didOpen, diagnostics, documentSymbol, shutdown e exit.
 - Testar instalação npm e pnpm, caminhos inválidos, symlinks e documentos JSON/YAML.
 - Validar Node.js 22 e 24 na CI.
 - Revisar empacotamento, dependências, permissões e logs.
@@ -117,8 +120,8 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 ## 10. Progresso e limites conhecidos
 
-A base inicial de OpenAPI e documentos HTTP está implementada. A execução de sincronização do lockfile já passou com auditoria sem vulnerabilidades conhecidas e 13 testes aprovados.
+A base OpenAPI/HTTP foi endurecida com validação estrutural, limite de tamanho e proteção contra symlinks; foram adicionados diagnósticos de parâmetros obrigatórios/depreciação, Document Symbols e um teste LSP real por stdio. A execução de sincronização anterior do lockfile passou com auditoria sem vulnerabilidades conhecidas e 13 testes unitários aprovados.
 
-A validação da matriz Node.js 22/24 deve ser repetida após as próximas alterações. O ciclo de vida LSP real, a análise de declarações públicas da SDK, os recursos avançados e a integração com editores permanecem como entregas separadas até serem implementados e testados.
+As novas alterações ainda precisam ser executadas pela CI em Node.js 22/24. A análise TypeScript das declarações públicas da SDK, navegação avançada e integração com editores permanecem como entregas posteriores; não foram declaradas concluídas.
 
 Nenhuma publicação, PR ou merge faz parte deste plano sem autorização explícita.
