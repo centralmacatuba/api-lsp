@@ -236,13 +236,14 @@ export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Pro
     try {
       const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { name?: unknown };
       if (manifest.name === SDK_PACKAGE_NAME) {
-        const openapiPath = path.join(directory, SDK_OPENAPI_RELATIVE_PATH);
-        try {
-          await access(openapiPath, constants.R_OK);
-          return openapiPath;
-        } catch {
-          return undefined;
+        const packageRoot = await realpath(directory);
+        const openapiPath = await realpath(path.join(packageRoot, SDK_OPENAPI_RELATIVE_PATH));
+        const relative = path.relative(packageRoot, openapiPath);
+        if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+          throw new Error("The SDK OpenAPI file must stay inside the installed package.");
         }
+        await access(openapiPath, constants.R_OK);
+        return openapiPath;
       }
     } catch {
       // Continue walking: the resolved entry may live in a nested dist folder.
