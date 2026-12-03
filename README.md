@@ -35,6 +35,8 @@ pnpm test:integration
 - Document Symbols para navegar pelas requisições de um arquivo HTTP.
 - Autocomplete de namespaces e métodos da SDK TypeScript a partir das declarações públicas instaladas.
 - Hover de métodos da SDK com assinaturas e documentação JSDoc.
+- Go to Definition e Find References para membros da SDK.
+- Code Action para inserir parâmetros de query obrigatórios ausentes.
 - Validação estrutural de parâmetros de rota, parâmetros malformados e versão OpenAPI.
 - Resolução de referências locais `$ref` para parâmetros; referências externas são rejeitadas para manter o carregamento offline.
 - Limite de 10 MiB para o arquivo de contrato e proteção contra escapes do workspace por caminhos e symlinks.
@@ -46,7 +48,7 @@ A implementação é estática: não realiza chamadas a APIs em execução, não
 
 ### Fonte padrão: SDK pública
 
-O LSP resolve a instalação de `@centralmacatuba/api` no workspace e carrega `openapi/openapi.json` diretamente do pacote público instalado. O contrato é o mesmo arquivo versionado em `centralmacatuba/api-sdk` e incluído na distribuição npm da SDK. O servidor não consulta nem depende do repositório privado `centralmacatuba/api`.
+O LSP resolve a instalação de `@centralmacatuba/api` no workspace e carrega `openapi/openapi.json` diretamente do pacote público instalado. O contrato é o mesmo arquivo versionado em `centralmacatuba/api-sdk` e incluído na distribuição npm da SDK. O servidor utiliza apenas artefatos distribuídos pelo pacote público da SDK.
 
 A opção `centralMacatuba.apiLsp.openapiPath` é opcional e permite substituir a fonte padrão por um contrato local do workspace:
 
@@ -77,7 +79,7 @@ GET https://api.example.test/api/items/123
 
 Autocomplete, hover e diagnósticos usam os caminhos e operações presentes no documento OpenAPI selecionado.
 
-A inteligência TypeScript complementa o servidor de linguagem nativo do editor. Ela lê as declarações públicas de `CentralMacatubaSDK` e o contrato OpenAPI do mesmo pacote `@centralmacatuba/api`; as sugestões e validações não dependem de um catálogo duplicado.
+A inteligência TypeScript complementa o servidor de linguagem nativo do editor. Ela lê as declarações públicas de `CentralMacatubaSDK` e o contrato OpenAPI do mesmo pacote `@centralmacatuba/api`; as sugestões e validações não dependem de um catálogo duplicado. O próprio pacote LSP inclui TypeScript como dependência de runtime, sem exigir uma instalação duplicada no workspace.
 
 ## Executáveis
 
