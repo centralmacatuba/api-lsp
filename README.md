@@ -59,6 +59,15 @@ Completion and hover use the paths and HTTP operations present in the configured
 
 The primary executable is `centralmacatuba-api-lsp`. The shorter `cm-api-lsp` command remains available as a compatibility alias. Both launch the same stdio LSP server.
 
+## Automation
+
+- CI validates typechecking, tests, build and npm package contents on Node.js 22 and 24.
+- CI runs for pushes and pull requests targeting `principal`, and can be started manually for another branch.
+- Dependabot checks npm dependencies and GitHub Actions weekly.
+- Actions are pinned to full commit SHAs, workflow permissions are read-only, and checkout does not persist credentials.
+
+A pnpm lockfile has not been committed yet. Until it is added, CI uses `pnpm install --no-frozen-lockfile` and dependency caching is disabled. A frozen install and audit step should be enabled once the lockfile is generated and reviewed.
+
 ## Security and boundaries
 
 - Static analysis only; no API keys, CM ID credentials or SOS permissions are needed.
@@ -69,4 +78,4 @@ The primary executable is `centralmacatuba-api-lsp`. The shorter `cm-api-lsp` co
 
 ## Status
 
-Early implementation. The SDK-aware TypeScript features, compatibility checks between SDK and OpenAPI, code actions, and editor-specific extension packages are not implemented yet.
+Early implementation. The SDK-aware TypeScript features, compatibility checks between SDK and OpenAPI, code actions, protocol-level lifecycle tests, and editor-specific extension packages are not implemented yet.
