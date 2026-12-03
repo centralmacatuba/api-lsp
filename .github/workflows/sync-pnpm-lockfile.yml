@@ -1,0 +1,80 @@
+name: Sync pnpm lockfile
+
+on:
+  # Execução manual somente; não consome Actions automaticamente.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-pnpm-lockfile-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    permissions:
+      contents: write
+    # Impede commits automáticos diretamente na branch principal.
+    if: github.ref != 'refs/heads/principal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12.12.1
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # Cria pnpm-lock.yaml quando ausente e o sincroniza quando necessário.
+      - name: Regenerate lockfile
+        run: pnpm install --no-frozen-lockfile
+
+      # Confirma que o lockfile gerado permite instalação reproduzível.
+      - name: Validate frozen lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit dependencies
+        run: pnpm audit --audit-level=low
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test suite
+        run: pnpm test
+
+      - name: Build and verify package
+        run: |
+          pnpm build
+          pnpm pack --dry-run
+
+      - name: Commit and push lockfile when changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- pnpm-lock.yaml)" ]; then
+            echo "Lockfile is already synchronized and passes frozen validation."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -- pnpm-lock.yaml
+          git commit -m "chore: sync pnpm lockfile"
+
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH_HEADER" push
