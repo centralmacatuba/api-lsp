@@ -14,7 +14,7 @@ O projeto trabalha exclusivamente com artefatos públicos ou fornecidos pelo pr�
 2. **Contrato local opcional:** arquivo JSON/YAML indicado por `centralMacatuba.apiLsp.openapiPath`, que substitui a fonte padrão da SDK.
 3. **Documentação pública:** documentação explicitamente publicada pelo mantenedor do pacote ou informada pelo workspace.
 
-O LSP não depende de repositórios de implementação de serviços, não acessa seus históricos, não baixa código-fonte privado e não replica catálogos internos. O LSP resolve a instalação da SDK pública no workspace e lê somente o contrato `openapi/openapi.json` e as declarações TypeScript que o próprio pacote distribui. Não consulta o repositório privado `centralmacatuba/api` nem qualquer origem remota. Um caminho local explícito pode substituir o contrato da SDK.
+O LSP não depende de repositórios de implementação de serviços, não acessa seus históricos, não baixa código-fonte privado e não replica catálogos internos. O LSP resolve a instalação da SDK pública no workspace e lê somente o contrato `openapi/openapi.json` e as declarações TypeScript que o próprio pacote distribui. Não consulta origens remotas. Um caminho local explícito pode substituir o contrato da SDK.
 
 ## 3. Limites entre componentes
 
@@ -96,7 +96,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 - Não solicitar nem armazenar tokens, chaves de API ou credenciais de identidade.
 - Não fazer chamadas HTTP a serviços de produção.
-- Não acessar repositórios privados nem consumir arquivos privados.
+- Não acessar repositórios privados nem consumir arquivos de implementação não distribuídos publicamente.
 - Não copiar especificações, código, workflows, configurações ou documentação de implementações privadas.
 - Ler o contrato OpenAPI e as declarações públicas fornecidos pelo pacote SDK instalado, ou o arquivo local explicitamente selecionado pelo workspace.
 - Restringir caminhos ao workspace e considerar escapes por symlinks.
