@@ -68,7 +68,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function resolveLocalReference(document: unknown, reference: string, context: string): Record<string, unknown> {
   if (!reference.startsWith("#/")) {
-    throw new Error(`External parameter reference '${reference}' in '${context}' is not supported.`);
+    throw new Error(`External component reference '${reference}' in '${context}' is not supported.`);
   }
   const segments = reference.slice(2).split("/").map((segment) =>
     segment.replace(/~1/g, "/").replace(/~0/g, "~")
@@ -76,12 +76,12 @@ function resolveLocalReference(document: unknown, reference: string, context: st
   let current: unknown = document;
   for (const segment of segments) {
     if (!isRecord(current) || !(segment in current)) {
-      throw new Error(`Parameter reference '${reference}' in '${context}' could not be resolved.`);
+      throw new Error(`Component reference '${reference}' in '${context}' could not be resolved.`);
     }
     current = current[segment];
   }
   if (!isRecord(current)) {
-    throw new Error(`Parameter reference '${reference}' in '${context}' does not resolve to an object.`);
+    throw new Error(`Component reference '${reference}' in '${context}' does not resolve to an object.`);
   }
   return current;
 }
@@ -129,8 +129,19 @@ function parseParameters(value: unknown, context: string, document: unknown): Ap
 }
 
 
-function summarizeSchema(value: unknown, depth = 0): ApiSchemaSummary | undefined {
+function summarizeSchema(value: unknown, document: unknown, context: string, depth = 0): ApiSchemaSummary | undefined {
   if (!isRecord(value) || depth > 2) return undefined;
+  let resolved = value;
+  const seen = new Set<string>();
+  while (typeof resolved.$ref === "string") {
+    const reference = resolved.$ref;
+    if (seen.has(reference)) throw new Error(`Cyclic schema reference '${reference}' in '${context}'.`);
+    seen.add(reference);
+    const siblings = { ...resolved };
+    delete siblings.$ref;
+    resolved = { ...resolveLocalReference(document, reference, context), ...siblings };
+  }
+  value = resolved;
   const requiredProperties = Array.isArray(value.required)
     ? value.required.filter((entry): entry is string => typeof entry === "string")
     : [];
@@ -158,11 +169,11 @@ function summarizeSchema(value: unknown, depth = 0): ApiSchemaSummary | undefine
   };
 }
 
-function parseContent(value: unknown): Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }> {
+function parseContent(value: unknown, document: unknown, context: string): Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }> {
   if (!isRecord(value)) return [];
   return Object.entries(value).map(([mediaType, rawMedia]) => {
     const media = isRecord(rawMedia) ? rawMedia : {};
-    const schema = summarizeSchema(media.schema);
+    const schema = summarizeSchema(media.schema, document, context);
     const example = Object.prototype.hasOwnProperty.call(media, "example")
       ? media.example
       : isRecord(media.examples)
@@ -192,18 +203,27 @@ function parseRequestBody(value: unknown, context: string, document: unknown): A
   return {
     required: resolved.required === true,
     ...(typeof resolved.description === "string" ? { description: resolved.description } : {}),
-    content: parseContent(resolved.content)
+    content: parseContent(resolved.content, document, context)
   };
 }
 
-function parseResponses(value: unknown): ApiResponse[] {
+function parseResponses(value: unknown, document: unknown, context: string): ApiResponse[] {
   if (!isRecord(value)) return [];
   return Object.entries(value).map(([status, rawResponse]) => {
-    const response = isRecord(rawResponse) ? rawResponse : {};
+    let response = isRecord(rawResponse) ? rawResponse : {};
+    const seen = new Set<string>();
+    while (typeof response.$ref === "string") {
+      const reference = response.$ref;
+      if (seen.has(reference)) throw new Error(`Cyclic response reference '${reference}' in '${context}'.`);
+      seen.add(reference);
+      const siblings = { ...response };
+      delete siblings.$ref;
+      response = { ...resolveLocalReference(document, reference, context), ...siblings };
+    }
     return {
       status,
       ...(typeof response.description === "string" ? { description: response.description } : {}),
-      content: parseContent(response.content)
+      content: parseContent(response.content, document, context)
     };
   });
 }
@@ -287,7 +307,7 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
         method,
         parameters,
         requestBody: parseRequestBody(rawOperation.requestBody, `paths.${route}.${method}`, document),
-        responses: parseResponses(rawOperation.responses),
+        responses: parseResponses(rawOperation.responses, document, `paths.${route}.${method}`),
         tags: Array.isArray(rawOperation.tags)
           ? rawOperation.tags.filter((tag): tag is string => typeof tag === "string")
           : [],
