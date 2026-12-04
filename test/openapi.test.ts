@@ -194,6 +194,16 @@ describe("createOpenApiIndex", () => {
     ]);
   });
 
+  it("rejects invalid HTTP header parameter names", () => {
+    expect(() => createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: { "/items": { get: {
+        parameters: [{ name: "X-Test\\r\\nInjected: yes", in: "header" }],
+        responses: { "200": { description: "OK" } }
+      } } }
+    })).toThrow(/valid HTTP field name/);
+  });
+
   it("rejects malformed parameter definitions", () => {
     expect(() => createOpenApiIndex({
       openapi: "3.1.2",
