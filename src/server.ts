@@ -314,7 +314,7 @@ connection.onCompletion((params) => {
   const document = documents.get(params.textDocument.uri);
   if (!document) return [];
   if (sdkIndex && isTypeScriptDocument(document.uri, document.languageId)) {
-    return getSdkCompletions(sdkIndex, document.getText(), document.offsetAt(params.position)).map((member) => ({
+    return getSdkCompletions(sdkIndex, document.getText(), document.offsetAt(params.position), document.uri).map((member) => ({
       label: member.name,
       kind: member.kind === "method"
         ? CompletionItemKind.Method
@@ -406,7 +406,7 @@ connection.onHover((params) => {
   const document = documents.get(params.textDocument.uri);
   if (!document) return null;
   if (sdkIndex && isTypeScriptDocument(document.uri, document.languageId)) {
-    const member = getSdkHover(sdkIndex, document.getText(), document.offsetAt(params.position));
+    const member = getSdkHover(sdkIndex, document.getText(), document.offsetAt(params.position), document.uri);
     if (!member) return null;
     const content = [
       `**${member.name}**`,
@@ -455,7 +455,7 @@ connection.onDefinition((params) => {
 connection.onReferences(async (params) => {
   const document = documents.get(params.textDocument.uri);
   if (!document || !sdkIndex || !isTypeScriptDocument(document.uri, document.languageId) || !workspaceRoot) return [];
-  const expression = getSdkReferenceExpression(sdkIndex, document.getText(), document.offsetAt(params.position));
+  const expression = getSdkReferenceExpression(sdkIndex, document.getText(), document.offsetAt(params.position), document.uri);
   if (!expression) return [];
   const results: Array<{ uri: string; range: { start: { line: number; character: number }; end: { line: number; character: number } } }> = [];
   const openDocuments = new Map(documents.all().map((item) => [item.uri, item]));
@@ -478,7 +478,7 @@ connection.onReferences(async (params) => {
       let sourceText: string;
       try { sourceText = openDocument ? openDocument.getText() : await readFile(absolute, "utf8"); } catch { continue; }
       if (sourceText.length > 2 * 1024 * 1024) continue;
-      for (const offset of findSdkReferenceOffsets(sourceText, expression, sdkIndex)) {
+      for (const offset of findSdkReferenceOffsets(sourceText, expression, sdkIndex, absolute)) {
         const before = sourceText.slice(0, offset).split(/\r?\n/);
         const after = sourceText.slice(0, offset + expression.length).split(/\r?\n/);
         results.push({
