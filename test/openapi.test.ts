@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { parseRequestLines, getPathParameters, findOperation, completeHeaderParameters } from "../src/http/requests.js";
 import {
   createOpenApiIndex,
   loadOpenApiIndex,
@@ -160,3 +161,79 @@ describe("resolveWorkspaceFile", () => {
   });
 });
 
+
+describe("HTTP request parsing and schema indexing", () => {
+  it("resolves .http variables and collects headers and request bodies", () => {
+    const requests = parseRequestLines(`@baseUrl = https://api.example.test
+@itemId = 42
+
+GET {{baseUrl}}/items/{{itemId}}
+X-Request-Id: abc
+Accept: application/json
+
+{"name":"test"}
+`);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "get",
+      resolvedTarget: "https://api.example.test/items/42",
+      unresolvedVariables: [],
+      headers: [{ name: "X-Request-Id" }, { name: "Accept" }],
+      hasBody: true
+    });
+    expect(parseRequestLines("GET {{unknown}}/items\\n")[0]?.unresolvedVariables).toEqual(["unknown"]);
+  });
+
+  it("indexes request body and response schemas and resolves path parameter values", () => {
+    const index = createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: {
+        "/items/{itemId}": {
+          parameters: [{ name: "itemId", in: "path", required: true, schema: { type: "string" } }],
+          get: {
+            requestBody: {
+              required: true,
+              content: { "application/json": { schema: {
+                type: "object",
+                required: ["name"],
+                properties: { name: { type: "string", description: "Nome" }, active: { type: "boolean" } },
+                example: { name: "Exemplo" }
+              } } }
+            },
+            responses: {
+              "200": {
+                description: "OK",
+                content: { "application/json": { schema: { type: "object", properties: { id: { type: "string" } } } }
+              }
+            }
+          }
+        }
+      }
+    });
+    const operation = findOperation(index, "get", "/items/abc")!;
+    expect(operation.requestBody?.required).toBe(true);
+    expect(operation.requestBody?.content[0]?.schema?.properties).toMatchObject([
+      { name: "name", required: true, type: "string", description: "Nome" },
+      { name: "active", required: false, type: "boolean" }
+    ]);
+    expect(operation.responses[0]?.content[0]?.schema?.properties[0]).toMatchObject({ name: "id", type: "string" });
+    expect([...getPathParameters(operation, "/items/abc")]).toEqual([["itemId", "abc"]]);
+  });
+
+  it("suggests a required header even when completing its own partial name", () => {
+    const index = createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: {
+        "/items": {
+          get: {
+            parameters: [{ name: "X-CM-Client-Id", in: "header", required: true }],
+            responses: { "200": { description: "OK" } }
+          }
+        }
+      }
+    });
+    const operation = findOperation(index, "get", "/items")!;
+    expect(completeHeaderParameters(operation, "X-CM-", ["X-CM-Client-Id"]).map((item) => item.name))
+      .toEqual(["X-CM-Client-Id"]);
+  });
+});
