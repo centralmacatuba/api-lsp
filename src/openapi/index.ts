@@ -294,7 +294,9 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
   const byPath = new Map<string, ApiOperation[]>();
   for (const operation of operations) { const current = byPath.get(operation.path) ?? []; current.push(operation); byPath.set(operation.path, current); }
   return { version: document.openapi, operations, byPath };
-}export async export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
+}
+
+export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
   const handle = await open(filePath, "r");
   try {
     const openedMetadata = await handle.stat();
