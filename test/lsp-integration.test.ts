@@ -157,6 +157,18 @@ describe("LSP stdio integration", () => {
       expect(diagnostics.some((item) => item.message.includes("header obrigatório 'X-CM-Client-Id'"))).toBe(true);
       expect(diagnostics.some((item) => item.message.includes("corpo da requisição é obrigatório"))).toBe(true);
 
+      await writeFile(path.join(workspace, "openapi.json"), JSON.stringify({
+        openapi: "3.1.2",
+        paths: { "/replacement": { get: { responses: { "200": { description: "OK" } } } } }
+      }));
+      const reloadedDiagnostics = await reader.waitFor((message) => {
+        if (message.method !== "textDocument/publishDiagnostics") return false;
+        const params = message.params as { uri?: string; diagnostics?: Array<{ message: string; range: { start: { line: number } } }> };
+        return params.uri === documentUri &&
+          params.diagnostics?.some((item) => item.range.start.line === 1 && item.message.includes("não existe")) === true;
+      }, 5_000);
+      expect(reloadedDiagnostics.params).toBeDefined();
+
       send(child, {
         id: 2,
         method: "textDocument/documentSymbol",
