@@ -11,7 +11,10 @@ dependencies:
       command: npx
       args:
         - --yes
-        - "@centralmacatuba/api-lsp@0.1.0"
+        - --package
+        - "@centralmacatuba/api-lsp@0.1.1"
+        - centralmacatuba-api-lsp
+        - --stdio
       transport: stdio
       extensionToLanguage:
         ".http": http
