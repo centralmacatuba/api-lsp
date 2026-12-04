@@ -153,10 +153,14 @@ function isSdkInstanceVariable(
   return found;
 }
 
-function resolveMemberPath(members: SdkMember[], segments: string[]): SdkMember[] | SdkMember | undefined {
+function resolveMemberPath(members: SdkMember[], segments: string[], allowPartial = false): SdkMember[] | SdkMember | undefined {
   let current: SdkMember | undefined;
   let currentMembers = members;
-  for (const segment of segments) {
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]!;
+    if (allowPartial && index === segments.length - 1) {
+      return currentMembers.filter((member) => member.name.startsWith(segment));
+    }
     current = currentMembers.find((member) => member.name === segment);
     if (!current) return undefined;
     currentMembers = current.members;
@@ -176,11 +180,9 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
   const segments = expression.split(".");
   const root = segments.shift()!;
   const source = index.typescript.createSourceFile(
-    "workspace-document.ts",
-    text,
-    index.typescript.ScriptTarget.Latest,
-    true,
-    index.typescript.ScriptKind.TS
+    "workspace-document" + (text.includes("<") ? ".tsx" : ".ts"),
+    text, index.typescript.ScriptTarget.Latest, true,
+    text.includes("<") ? index.typescript.ScriptKind.TSX : index.typescript.ScriptKind.TS
   );
   const aliases = getSdkVariableAliases(index.typescript, source);
   if (!aliases.size || !isSdkInstanceVariable(index.typescript, source, root, aliases)) return undefined;
@@ -190,7 +192,9 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
     return Array.isArray(members) ? { members } : members ? { members: members.members } : undefined;
   }
   const member = resolveMemberPath(index.members, segments);
-  return member && !Array.isArray(member) ? { members: member.members, member } : undefined;
+  if (member && !Array.isArray(member)) return { members: member.members, member };
+  const partial = resolveMemberPath(index.members, segments, true);
+  return Array.isArray(partial) ? { members: partial } : undefined;
 }
 
 export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Promise<string | undefined> {
@@ -208,8 +212,9 @@ export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Pro
   let resolved: string;
   try {
     resolved = await realpath(candidate);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
   }
   if (!isInside(packageRoot, resolved)) {
     throw new Error("The SDK OpenAPI contract must stay inside the installed public package.");
@@ -225,11 +230,9 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
   let ts: typeof import("typescript");
   try {
     sdkEntry = requireFromWorkspace.resolve("@centralmacatuba/api");
-    try {
-      ts = requireFromWorkspace("typescript") as typeof import("typescript");
-    } catch {
-      ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
-    }
+    // Never execute a workspace-provided TypeScript package. Use the version
+    // bundled with this language server unless an explicit trust model exists.
+    ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
   } catch {
     return undefined;
   }
@@ -253,17 +256,31 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
     throw new Error("The SDK types entry must point to a TypeScript declaration file.");
   }
 
-  const program = ts.createProgram([declarationPath], {
+  const compilerOptions: TypeScript.CompilerOptions = {
     target: ts.ScriptTarget.Latest,
     module: ts.ModuleKind.NodeNext,
     moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    strict: true,
-    skipLibCheck: true,
-    noEmit: true
-  });
-  const source = program.getSourceFile(declarationPath);
-  if (!source) return undefined;
-  const classDeclaration = findDeclarationFile(ts, source, "CentralMacatubaSDK");
+    strict: true, skipLibCheck: true, noEmit: true
+  };
+  const host = ts.createCompilerHost(compilerOptions);
+  const defaultLibRoot = path.dirname(ts.getDefaultLibFilePath(compilerOptions));
+  const allowed = (fileName: string) => isInside(packageRoot, path.resolve(fileName)) ||
+    isInside(defaultLibRoot, path.resolve(fileName));
+  const originalFileExists = host.fileExists.bind(host);
+  const originalReadFile = host.readFile.bind(host);
+  host.fileExists = (fileName) => allowed(fileName) && originalFileExists(fileName);
+  host.readFile = (fileName) => allowed(fileName) ? originalReadFile(fileName) : undefined;
+  const originalGetSourceFile = host.getSourceFile.bind(host);
+  host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) =>
+    allowed(fileName) ? originalGetSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile) : undefined;
+  const program = ts.createProgram([declarationPath], compilerOptions, host);
+  const declarationSources = program.getSourceFiles().filter((sourceFile) =>
+    isInside(packageRoot, path.resolve(sourceFile.fileName)) &&
+    /\.d\.(?:ts|cts|mts)$/i.test(sourceFile.fileName)
+  );
+  const classDeclaration = declarationSources
+    .map((sourceFile) => findDeclarationFile(ts, sourceFile, "CentralMacatubaSDK"))
+    .find((declaration) => declaration !== undefined);
   if (!classDeclaration) return undefined;
 
   const checker = program.getTypeChecker();
@@ -327,12 +344,11 @@ function getSdkMemberPath(
 }
 
 export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, offset: number): string | undefined {
+  const isTsx = /<\w[\w.-]*(?:\s|>)/.test(text);
   const source = index.typescript.createSourceFile(
-    "workspace-references.ts",
-    text,
-    index.typescript.ScriptTarget.Latest,
-    true,
-    index.typescript.ScriptKind.TS
+    isTsx ? "workspace-references.tsx" : "workspace-references.ts",
+    text, index.typescript.ScriptTarget.Latest, true,
+    isTsx ? index.typescript.ScriptKind.TSX : index.typescript.ScriptKind.TS
   );
   const chain = getSdkPropertyChain(index.typescript, source, offset);
   if (!chain) return undefined;
@@ -343,7 +359,8 @@ export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, off
 export function findSdkReferenceOffsets(text: string, expression: string, index?: SdkTypeIndex): number[] {
   if (!index) return [];
   const ts = index.typescript;
-  const source = ts.createSourceFile("workspace-references.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const isTsx = /\.tsx?$/i.test(text.slice(0, 0)) || /<\w[\w.-]*(?:\s|>)/.test(text);
+  const source = ts.createSourceFile("workspace-references" + (isTsx ? ".tsx" : ".ts"), text, ts.ScriptTarget.Latest, true, isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const offsets: number[] = [];
   const visit = (node: TypeScript.Node): void => {
     if (ts.isPropertyAccessExpression(node) && getSdkMemberPath(ts, source, node) === expression) {
