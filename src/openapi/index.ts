@@ -20,6 +20,28 @@ export interface ApiParameter {
   enumValues?: string[];
 }
 
+export interface ApiSchemaSummary {
+  type?: string;
+  format?: string;
+  description?: string;
+  requiredProperties: string[];
+  properties: Array<{ name: string; type?: string; description?: string; required: boolean; example?: unknown; enumValues?: unknown[] }>;
+  example?: unknown;
+  enumValues?: unknown[];
+}
+
+export interface ApiRequestBody {
+  required: boolean;
+  description?: string;
+  content: Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }>;
+}
+
+export interface ApiResponse {
+  status: string;
+  description?: string;
+  content: Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }>;
+}
+
 export interface ApiOperation {
   path: string;
   method: HttpMethod;
@@ -30,6 +52,8 @@ export interface ApiOperation {
   deprecated: boolean;
   responseStatuses: string[];
   parameters: ApiParameter[];
+  requestBody?: ApiRequestBody;
+  responses: ApiResponse[];
 }
 
 export interface OpenApiIndex {
@@ -101,6 +125,86 @@ function parseParameters(value: unknown, context: string, document: unknown): Ap
       ...(schema && typeof schema.type === "string" ? { type: schema.type } : {}),
       ...(enumValues?.length ? { enumValues } : {})
     }];
+  });
+}
+
+
+function summarizeSchema(value: unknown, depth = 0): ApiSchemaSummary | undefined {
+  if (!isRecord(value) || depth > 2) return undefined;
+  const requiredProperties = Array.isArray(value.required)
+    ? value.required.filter((entry): entry is string => typeof entry === "string")
+    : [];
+  const properties = isRecord(value.properties)
+    ? Object.entries(value.properties).map(([name, property]) => {
+        const schema = isRecord(property) ? property : {};
+        return {
+          name,
+          ...(typeof schema.type === "string" ? { type: schema.type } : {}),
+          ...(typeof schema.description === "string" ? { description: schema.description } : {}),
+          required: requiredProperties.includes(name),
+          ...(Object.prototype.hasOwnProperty.call(schema, "example") ? { example: schema.example } : {}),
+          ...(Array.isArray(schema.enum) ? { enumValues: schema.enum } : {})
+        };
+      })
+    : [];
+  return {
+    ...(typeof value.type === "string" ? { type: value.type } : {}),
+    ...(typeof value.format === "string" ? { format: value.format } : {}),
+    ...(typeof value.description === "string" ? { description: value.description } : {}),
+    requiredProperties,
+    properties,
+    ...(Object.prototype.hasOwnProperty.call(value, "example") ? { example: value.example } : {}),
+    ...(Array.isArray(value.enum) ? { enumValues: value.enum } : {})
+  };
+}
+
+function parseContent(value: unknown): Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }> {
+  if (!isRecord(value)) return [];
+  return Object.entries(value).map(([mediaType, rawMedia]) => {
+    const media = isRecord(rawMedia) ? rawMedia : {};
+    const schema = summarizeSchema(media.schema);
+    const example = Object.prototype.hasOwnProperty.call(media, "example")
+      ? media.example
+      : isRecord(media.examples)
+        ? Object.values(media.examples).find((item) => isRecord(item) && Object.prototype.hasOwnProperty.call(item, "value"))?.value
+        : undefined;
+    return {
+      mediaType,
+      ...(schema ? { schema } : {}),
+      ...(example !== undefined ? { example } : {})
+    };
+  });
+}
+
+function parseRequestBody(value: unknown, context: string, document: unknown): ApiRequestBody | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) throw new Error(`'${context}.requestBody' must be an object.`);
+  let resolved = value;
+  const seen = new Set<string>();
+  while (typeof resolved.$ref === "string") {
+    const reference = resolved.$ref;
+    if (seen.has(reference)) throw new Error(`Cyclic requestBody reference '${reference}' in '${context}'.`);
+    seen.add(reference);
+    const siblings = { ...resolved };
+    delete siblings.$ref;
+    resolved = { ...resolveLocalReference(document, reference, context), ...siblings };
+  }
+  return {
+    required: resolved.required === true,
+    ...(typeof resolved.description === "string" ? { description: resolved.description } : {}),
+    content: parseContent(resolved.content)
+  };
+}
+
+function parseResponses(value: unknown): ApiResponse[] {
+  if (!isRecord(value)) return [];
+  return Object.entries(value).map(([status, rawResponse]) => {
+    const response = isRecord(rawResponse) ? rawResponse : {};
+    return {
+      status,
+      ...(typeof response.description === "string" ? { description: response.description } : {}),
+      content: parseContent(response.content)
+    };
   });
 }
 
@@ -182,6 +286,8 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
         path: route,
         method,
         parameters,
+        requestBody: parseRequestBody(rawOperation.requestBody, `paths.${route}.${method}`, document),
+        responses: parseResponses(rawOperation.responses),
         tags: Array.isArray(rawOperation.tags)
           ? rawOperation.tags.filter((tag): tag is string => typeof tag === "string")
           : [],
