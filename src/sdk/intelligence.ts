@@ -302,10 +302,8 @@ function getSdkPropertyChain(
   let result: TypeScript.PropertyAccessExpression | undefined;
   const visit = (node: TypeScript.Node): void => {
     if (offset < node.getStart(source) || offset > node.getEnd()) return;
-    if (ts.isPropertyAccessExpression(node)) {
-      result = node;
-    }
     ts.forEachChild(node, visit);
+    if (ts.isPropertyAccessExpression(node)) result = node;
   };
   visit(source);
   return result;
