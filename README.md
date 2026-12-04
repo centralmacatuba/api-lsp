@@ -28,17 +28,21 @@ pnpm test:integration
 - Autocomplete de caminhos e documentação contextual (hover) em arquivos `.http` e `.rest`.
 - Correspondência de caminhos concretos com parâmetros de rota, como `/api/items/{itemId}`.
 - Suporte a caminhos relativos e URLs HTTP absolutas.
-- Autocomplete de parâmetros de query definidos no nível da rota ou operação.
-- Exclusão de parâmetros de query já informados.
-- Diagnósticos para caminhos inexistentes, métodos HTTP não suportados e parâmetros de query obrigatórios ausentes.
+- Autocomplete de parâmetros de query e headers definidos no nível da rota ou operação.
+- Exclusão de parâmetros já informados e conclusão de headers parcialmente digitados.
+- Interpolação estática de variáveis `@nome = valor` em arquivos `.http` e `.rest`; variáveis não resolvidas são preservadas sem diagnósticos falsos.
+- Diagnósticos para caminhos inexistentes, métodos HTTP não suportados e parâmetros obrigatórios de query e headers ausentes.
+- Diagnóstico de corpo ausente quando a operação OpenAPI declara `requestBody.required: true`, com quick fix para headers obrigatórios.
 - Avisos para operações marcadas como depreciadas no OpenAPI.
 - Document Symbols para navegar pelas requisições de um arquivo HTTP.
 - Autocomplete de namespaces e métodos da SDK TypeScript a partir das declarações públicas instaladas.
 - Hover de métodos da SDK com assinaturas e documentação JSDoc.
-- Go to Definition e Find References para membros da SDK.
+- Go to Definition e Find References por AST TypeScript, evitando correspondências em comentários e strings e encontrando referências entre diferentes instâncias da SDK.
+- Hover de operações HTTP com metadados de requestBody, schemas de request/response, campos obrigatórios, tipos, enums e exemplos.
 - Code Action para inserir parâmetros de query obrigatórios ausentes.
 - Validação estrutural de parâmetros de rota, parâmetros malformados e versão OpenAPI.
-- Resolução de referências locais `$ref` para parâmetros; referências externas são rejeitadas para manter o carregamento offline.
+- Resolução de referências locais `$ref` para parâmetros, requestBody, schemas e responses; referências externas são rejeitadas para manter o carregamento offline.
+- Monitoramento do arquivo OpenAPI selecionado, com recarga automática e revalidação dos documentos HTTP abertos quando o contrato é alterado.
 - Limite de 10 MiB para o arquivo de contrato e proteção contra escapes do workspace por caminhos e symlinks.
 - Diagnósticos acionáveis quando o contrato não é encontrado ou é inválido.
 
