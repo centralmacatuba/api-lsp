@@ -1,4 +1,6 @@
 import { fileURLToPath } from "node:url";
+import { watch, type FSWatcher } from "node:fs";
+import { basename, dirname } from "node:path";
 import {
   createConnection,
   TextDocuments,
@@ -15,12 +17,14 @@ import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   loadOpenApiIndex,
   resolveWorkspaceFile,
+  type ApiOperation,
   type OpenApiIndex
 } from "./openapi/index.js";
 import { findSdkReferenceOffsets, getSdkCompletions, getSdkHover, getSdkReferenceExpression, loadSdkTypeIndex, resolveInstalledSdkOpenApiPath, type SdkTypeIndex } from "./sdk/intelligence.js";
 import {
   completePaths,
   completeQueryParameters,
+  completeHeaderParameters,
   findOperation,
   getOperationsForPath,
   getRequestAtPosition,
@@ -36,6 +40,45 @@ let openapiPath: string | undefined;
 let apiIndex: OpenApiIndex | undefined;
 let sdkIndex: SdkTypeIndex | undefined;
 let loadError: string | undefined;
+let contractWatcher: FSWatcher | undefined;
+let reloadTimer: NodeJS.Timeout | undefined;
+
+function watchContractFile(filePath: string | undefined): void {
+  contractWatcher?.close();
+  contractWatcher = undefined;
+  if (!filePath) return;
+  try {
+    contractWatcher = watch(dirname(filePath), { persistent: false }, (_event, filename) => {
+      if (filename !== null && filename.toString() !== basename(filePath)) return;
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        reloadTimer = undefined;
+        void loadConfiguredContract();
+      }, 180);
+    });
+    contractWatcher.on("error", (error) => {
+      connection.console.warn(`Unable to watch OpenAPI contract: ${error.message}`);
+      contractWatcher?.close();
+      contractWatcher = undefined;
+    });
+  } catch (error) {
+    connection.console.warn(`Unable to watch OpenAPI contract: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function formatSchema(schema: ApiOperation["requestBody"] extends infer _T ? import("./openapi/index.js").ApiSchemaSummary | undefined : never): string {
+  if (!schema) return "";
+  const fields = schema.properties.map((property) =>
+    `${property.name}${property.required ? " (obrigatório)" : ""}${property.type ? `: ${property.type}` : ""}`
+  );
+  return [
+    schema.type ? `Tipo: ${schema.type}` : undefined,
+    schema.description,
+    fields.length ? `Campos: ${fields.join(", ")}` : undefined,
+    schema.enumValues?.length ? `Valores: ${schema.enumValues.map(String).join(", ")}` : undefined,
+    schema.example !== undefined ? `Exemplo: ${JSON.stringify(schema.example)}` : undefined
+  ].filter(Boolean).join("\n\n");
+}
 
 interface ServerSettings {
   openapiPath?: string;
@@ -63,6 +106,7 @@ async function loadConfiguredContract(): Promise<void> {
   apiIndex = undefined;
   sdkIndex = undefined;
   loadError = undefined;
+  let nextContractPath: string | undefined;
 
   if (!workspaceRoot) {
     loadError = "No file-based workspace is available. Open a local workspace or configure centralMacatuba.apiLsp.openapiPath.";
@@ -89,6 +133,7 @@ async function loadConfiguredContract(): Promise<void> {
         );
       }
 
+      nextContractPath = contractPath;
       apiIndex = await loadOpenApiIndex(contractPath);
       connection.console.info(
         `Loaded Central Macatuba OpenAPI ${apiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`
@@ -99,6 +144,7 @@ async function loadConfiguredContract(): Promise<void> {
     }
   }
 
+  watchContractFile(nextContractPath);
   for (const document of documents.all()) {
     if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
   }
@@ -116,9 +162,11 @@ function validateDocument(document: TextDocument): void {
     });
   } else if (apiIndex) {
     for (const request of parseRequestLines(document.getText())) {
-      const pathOnly = requestPath(request.target);
+      if (request.unresolvedVariables.length > 0) continue;
+      const target = request.resolvedTarget;
+      const pathOnly = requestPath(target);
       if (!pathOnly.startsWith("/")) continue;
-      const operations = getOperationsForPath(apiIndex, request.target);
+      const operations = getOperationsForPath(apiIndex, target);
       if (operations.length === 0) {
         diagnostics.push({
           severity: DiagnosticSeverity.Warning,
@@ -144,7 +192,7 @@ function validateDocument(document: TextDocument): void {
           continue;
         }
 
-        const queryText = request.target.includes("?") ? request.target.split("?", 2)[1]?.split("#", 1)[0] ?? "" : "";
+        const queryText = target.includes("?") ? target.split("?", 2)[1]?.split("#", 1)[0] ?? "" : "";
         const suppliedParameters = new Set([...new URLSearchParams(queryText).keys()]);
         for (const parameter of operation.parameters) {
           if (parameter.location !== "query" || !parameter.required || suppliedParameters.has(parameter.name)) continue;
@@ -161,6 +209,27 @@ function validateDocument(document: TextDocument): void {
           });
         }
 
+        const suppliedHeaders = new Set(request.headers.map((header) => header.name.toLowerCase()));
+        for (const parameter of operation.parameters) {
+          if (parameter.location !== "header" || !parameter.required || suppliedHeaders.has(parameter.name.toLowerCase())) continue;
+          diagnostics.push({
+            severity: DiagnosticSeverity.Warning,
+            range: { start: { line: request.line, character: request.targetStart }, end: { line: request.line, character: request.targetEnd } },
+            message: `O header obrigatório '${parameter.name}' está ausente para '${request.method.toUpperCase()} ${operation.path}'.`,
+            source: "centralmacatuba-api-lsp",
+            code: "missing-required-header-parameter",
+            data: { parameterName: parameter.name }
+          });
+        }
+        if (operation.requestBody?.required && !request.hasBody) {
+          diagnostics.push({
+            severity: DiagnosticSeverity.Warning,
+            range: { start: { line: request.line, character: request.targetStart }, end: { line: request.line, character: request.targetEnd } },
+            message: `O corpo da requisição é obrigatório para '${request.method.toUpperCase()} ${operation.path}'.`,
+            source: "centralmacatuba-api-lsp",
+            code: "missing-required-request-body"
+          });
+        }
         if (operation.deprecated) {
           diagnostics.push({
             severity: DiagnosticSeverity.Hint,
@@ -221,6 +290,11 @@ connection.onDidChangeConfiguration(async (change) => {
 documents.onDidOpen(({ document }) => validateDocument(document));
 documents.onDidChangeContent(({ document }) => validateDocument(document));
 documents.onDidClose(({ document }) => connection.sendDiagnostics({ uri: document.uri, diagnostics: [] }));
+connection.onShutdown(() => {
+  if (reloadTimer) clearTimeout(reloadTimer);
+  contractWatcher?.close();
+  contractWatcher = undefined;
+});
 
 connection.onCompletion((params) => {
   const document = documents.get(params.textDocument.uri);
@@ -240,7 +314,21 @@ connection.onCompletion((params) => {
   if (!apiIndex || !isHttpDocument(document.uri, document.languageId)) return [];
   const request = getRequestAtPosition(document.getText(), params.position);
   if (!request || params.position.character < request.targetStart) return [];
-  const prefix = request.target.slice(0, Math.max(0, params.position.character - request.targetStart));
+  const lineText = document.getText().split(/\\r?\\n/)[params.position.line] ?? "";
+  const header = request.headers.find((item) => item.line === params.position.line);
+  if (header) {
+    const operation = findOperation(apiIndex, request.method, request.resolvedTarget);
+    if (!operation) return [];
+    const headerPrefix = lineText.slice(header.start, params.position.character);
+    return completeHeaderParameters(operation, headerPrefix, request.headers.map((item) => item.name)).map((parameter) => ({
+      label: parameter.name,
+      insertText: `${parameter.name}: `,
+      kind: CompletionItemKind.Property,
+      detail: `${parameter.required ? "obrigatório" : "opcional"} · header`,
+      documentation: parameter.description
+    }));
+  }
+  const prefix = request.resolvedTarget.slice(0, Math.max(0, params.position.character - request.targetStart));
   if (prefix.includes("?")) {
     return completeQueryParameters(apiIndex, request.method, prefix).map((parameter) => ({
       label: parameter.name,
@@ -277,7 +365,7 @@ connection.onHover((params) => {
   if (!apiIndex || !isHttpDocument(document.uri, document.languageId)) return null;
   const request = getRequestAtPosition(document.getText(), params.position);
   if (!request) return null;
-  const operation = findOperation(apiIndex, request.method, request.target);
+  const operation = findOperation(apiIndex, request.method, request.resolvedTarget);
   if (operation) {
     const content = [
       `**${operation.method.toUpperCase()} ${operation.path}**`,
@@ -286,7 +374,9 @@ connection.onHover((params) => {
       operation.operationId ? `ID da operação: \`${operation.operationId}\`` : undefined,
       operation.tags.length ? `Tags: ${operation.tags.join(", ")}` : undefined,
       operation.deprecated ? "**Operação depreciada**" : undefined,
-      operation.responseStatuses.length ? `Respostas documentadas: ${operation.responseStatuses.join(", ")}` : undefined
+      operation.responseStatuses.length ? `Respostas documentadas: ${operation.responseStatuses.join(", ")}` : undefined,
+      operation.requestBody ? `**Corpo da requisição** (${operation.requestBody.required ? "obrigatório" : "opcional"})${operation.requestBody.content.map((item) => `\n\n${item.mediaType}\n\n${formatSchema(item.schema)}`).join("")}` : undefined,
+      operation.responses.map((response) => `**Resposta ${response.status}**${response.content.map((item) => `\n\n${item.mediaType}\n\n${formatSchema(item.schema)}`).join("")}`).join("\n\n")
     ].filter(Boolean).join("\n\n");
     return { contents: { kind: MarkupKind.Markdown, value: content } };
   }
@@ -315,7 +405,7 @@ connection.onReferences((params) => {
   if (!expression) return [];
   return documents.all()
     .filter((candidate) => isTypeScriptDocument(candidate.uri, candidate.languageId))
-    .flatMap((candidate) => findSdkReferenceOffsets(candidate.getText(), expression).map((offset) => {
+    .flatMap((candidate) => findSdkReferenceOffsets(candidate.getText(), expression, sdkIndex).map((offset) => {
       const start = candidate.positionAt(offset);
       const end = candidate.positionAt(offset + expression.length);
       return { uri: candidate.uri, range: { start, end } };
