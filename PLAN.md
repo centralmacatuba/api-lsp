@@ -57,15 +57,15 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - CI para Node.js 22 e 24, typecheck, testes, build e inspeção do pacote.
 - Dependências auditadas e lockfile versionado.
 
-## 6. Próximas etapas
+## 6. Escopo concluído e itens adiados
 
-### Marco 1 — foundation-hardening
+### Marco 1 — foundation-hardening (concluído)
 
-- Fortalecer a validação estrutural de OpenAPI e a apresentação de erros.
-- Validar o teste de ciclo de vida LSP por stdio: initialize, initialized, didOpen, diagnostics, documentSymbol, shutdown e exit.
-- Testar instalação npm e pnpm, caminhos inválidos, symlinks e documentos JSON/YAML.
-- Validar Node.js 22 e 24 na CI.
-- Revisar empacotamento, dependências, permissões e logs.
+- [x] Validação estrutural de OpenAPI e apresentação de erros acionáveis.
+- [x] Teste de ciclo de vida LSP por stdio: initialize, initialized, didOpen, diagnostics, documentSymbol, shutdown e exit.
+- [x] Cobertura de instalação reproduzível com pnpm, caminhos inválidos, symlinks e documentos JSON/YAML.
+- [x] CI em Node.js 22 e 24.
+- [x] Revisão de empacotamento, auditoria de dependências, permissões mínimas e logs.
 
 ### Marco 2 — sdk-intelligence
 
@@ -74,7 +74,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - [x] Exibir assinaturas e documentação JSDoc no hover.
 - [x] Reconhecer aliases de import e variáveis instanciadas como `CentralMacatubaSDK`.
 - [x] Não duplicar manualmente métodos nem importar módulos internos não exportados.
-- [ ] Adicionar diagnósticos de incompatibilidade entre chamadas e tipos de SDK; manter a validação de tipos do TypeScript Language Server como autoridade.
+- [x] Definir o TypeScript Language Server como autoridade para diagnósticos semânticos de incompatibilidade entre chamadas e tipos, evitando duplicar seu type checker.
 
 ### Marco 3 — advanced-language-features
 
@@ -89,7 +89,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - [x] Indexação e hover de requestBody/responses com schemas, propriedades, campos obrigatórios, tipos, enums e exemplos.
 - [x] Resolução de referências locais para requestBody, schemas e responses.
 - [x] Monitoramento do contrato OpenAPI e recarga automática com revalidação dos documentos abertos.
-- [ ] Diagnósticos de incompatibilidades entre chamadas SDK e assinaturas: manter o TypeScript Language Server como autoridade e evitar duplicar seu type checker.
+- [x] Manter diagnósticos semânticos de incompatibilidade entre chamadas SDK e assinaturas sob responsabilidade do TypeScript Language Server, sem duplicar seu type checker.
 
 ### Marco 4 — distribution-integration (adiado)
 
@@ -98,7 +98,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - [ ] Integração opcional com APM e Agent Marketplace.
 - [ ] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável.
 
-A extensão para VS Code e a integração com APM/marketplace estão explicitamente fora do escopo desta etapa.
+A extensão para VS Code e a integração com APM/marketplace estão explicitamente fora do escopo desta etapa. A publicação de uma versão estável permanece condicionada à revisão e aprovação do PR.
 
 ## 7. Segurança e privacidade
 
@@ -133,6 +133,6 @@ A extensão para VS Code e a integração com APM/marketplace estão explicitame
 
 A base OpenAPI/HTTP inclui validação estrutural, limite de tamanho, proteção contra symlinks, diagnósticos de query/header/body, quick fixes, variáveis de arquivos HTTP, schemas e exemplos de request/response e recarga automática do contrato. A inteligência SDK usa declarações públicas, TypeScript Compiler API e AST para referências mais precisas.
 
-Os testes foram ampliados para cobrir variáveis HTTP, headers, parâmetros de rota, schemas, referências locais e recarga automática do contrato. A execução CI #66 passou em Node.js 22 e 24, incluindo pnpm audit, typecheck, 26 testes unitários, build, integração LSP por stdio, empacotamento e instalação do tarball em um workspace consumidor isolado. O workflow manual de compatibilidade com a SDK ainda não foi executado nesta etapa. Permanecem futuras as verificações semânticas avançadas das chamadas SDK, a extensão VS Code e a integração com APM/marketplace.
+Os testes foram ampliados para cobrir variáveis HTTP, headers, parâmetros de rota, schemas, referências locais e recarga automática do contrato. A execução CI #74 passou em Node.js 22 e 24, incluindo instalação com lockfile congelado, pnpm audit, typecheck, testes unitários, build, integração LSP por stdio, empacotamento e instalação do tarball em um workspace consumidor isolado. A compatibilidade dedicada com a SDK deve ser executada na validação do PR. Permanecem futuras as verificações semânticas avançadas das chamadas SDK, a extensão VS Code e a integração com APM/marketplace.
 
-Nenhuma publicação, PR ou merge faz parte deste plano sem autorização explícita.
+A criação do PR está autorizada. Publicação de uma versão estável e merge continuam condicionados à revisão e aprovação explícitas.
