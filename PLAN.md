@@ -95,10 +95,10 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 - [ ] Cliente/extensão para VS Code e editores compatíveis.
 - [x] Documentação de instalação, configuração, capacidades e limitações do servidor independente.
-- [ ] Integração opcional com APM e Agent Marketplace.
-- [ ] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável.
+- [x] Manifesto APM e skill do pacote preparados nesta etapa; a configuração seleciona explicitamente o executável, inicia STDIO e fixa a versão de servidor prevista para o próximo release.
+- [ ] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável; a integração APM só poderá ser ativada depois da publicação de `@centralmacatuba/api-lsp@0.1.1` prevista no fluxo do PR #1.
 
-A extensão para VS Code e a integração com APM/marketplace estão explicitamente fora do escopo desta etapa. A publicação de uma versão estável permanece condicionada à revisão e aprovação do PR.
+A preparação da integração com APM/marketplace faz parte desta etapa e está incluída no PR #2. Sua ativação depende da publicação npm da versão fixada. A extensão para VS Code permanece fora do escopo. A publicação de uma versão estável continua condicionada à revisão e aprovação do PR #1.
 
 ## 7. Segurança e privacidade
 
