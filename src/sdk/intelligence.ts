@@ -309,18 +309,21 @@ function getSdkPropertyChain(
   return result;
 }
 
-function isSdkPropertyChain(
+function getSdkMemberPath(
   ts: typeof import("typescript"),
   source: TypeScript.SourceFile,
   expression: TypeScript.PropertyAccessExpression
-): boolean {
+): string | undefined {
   let root: TypeScript.Expression = expression.expression;
-  while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root)) {
+  const segments = [expression.name.text];
+  while (ts.isPropertyAccessExpression(root)) {
+    segments.unshift(root.name.text);
     root = root.expression;
   }
-  if (!ts.isIdentifier(root)) return false;
+  if (!ts.isIdentifier(root)) return undefined;
   const aliases = getSdkVariableAliases(ts, source);
-  return aliases.size > 0 && isSdkInstanceVariable(ts, source, root.text, aliases);
+  if (!aliases.size || !isSdkInstanceVariable(ts, source, root.text, aliases)) return undefined;
+  return segments.join(".");
 }
 
 export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, offset: number): string | undefined {
@@ -332,18 +335,9 @@ export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, off
     index.typescript.ScriptKind.TS
   );
   const chain = getSdkPropertyChain(index.typescript, source, offset);
-  if (!chain || !isSdkPropertyChain(index.typescript, source, chain)) return undefined;
-  const name = chain.name;
-  const segments: string[] = [name.text];
-  let expression: TypeScript.Expression = chain.expression;
-  while (index.typescript.isPropertyAccessExpression(expression)) {
-    segments.unshift(expression.name.text);
-    expression = expression.expression;
-  }
-  if (!index.typescript.isIdentifier(expression)) return undefined;
-  segments.unshift(expression.text);
-  const candidate = segments.join(".");
-  return getSdkHover(index, text, offset)?.name === name.text ? candidate : undefined;
+  if (!chain) return undefined;
+  const candidate = getSdkMemberPath(index.typescript, source, chain);
+  return candidate && getSdkHover(index, text, offset) ? candidate : undefined;
 }
 
 export function findSdkReferenceOffsets(text: string, expression: string, index?: SdkTypeIndex): number[] {
@@ -352,9 +346,7 @@ export function findSdkReferenceOffsets(text: string, expression: string, index?
   const source = ts.createSourceFile("workspace-references.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const offsets: number[] = [];
   const visit = (node: TypeScript.Node): void => {
-    if (ts.isPropertyAccessExpression(node) &&
-        node.getText(source) === expression &&
-        isSdkPropertyChain(ts, source, node)) {
+    if (ts.isPropertyAccessExpression(node) && getSdkMemberPath(ts, source, node) === expression) {
       offsets.push(node.getStart(source));
     }
     ts.forEachChild(node, visit);
