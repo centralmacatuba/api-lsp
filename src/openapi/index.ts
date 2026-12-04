@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from "node:fs/promises";
+import { open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { parse } from "yaml";
@@ -25,7 +25,7 @@ export interface ApiSchemaSummary {
   format?: string;
   description?: string;
   requiredProperties: string[];
-  properties: Array<{ name: string; type?: string; description?: string; required: boolean; example?: unknown; enumValues?: unknown[] }>;
+  properties: Array<{ name: string; type?: string; description?: string; required: boolean; example?: unknown; enumValues?: unknown[]; properties?: ApiSchemaSummary["properties"] }>;
   example?: unknown;
   enumValues?: unknown[];
 }
@@ -70,9 +70,14 @@ function resolveLocalReference(document: unknown, reference: string, context: st
   if (!reference.startsWith("#/")) {
     throw new Error(`External component reference '${reference}' in '${context}' is not supported.`);
   }
-  const segments = reference.slice(2).split("/").map((segment) =>
-    segment.replace(/~1/g, "/").replace(/~0/g, "~")
-  );
+  let segments: string[];
+  try {
+    segments = reference.slice(2).split("/").map((segment) =>
+      decodeURIComponent(segment).replace(/~1/g, "/").replace(/~0/g, "~")
+    );
+  } catch {
+    throw new Error(`Component reference '${reference}' in '${context}' contains invalid URI encoding.`);
+  }
   let current: unknown = document;
   for (const segment of segments) {
     if (!isRecord(current) || !(segment in current)) {
@@ -88,46 +93,37 @@ function resolveLocalReference(document: unknown, reference: string, context: st
 
 function parseParameters(value: unknown, context: string, document: unknown): ApiParameter[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value)) {
-    throw new Error(`'${context}.parameters' must be an array.`);
-  }
+  if (!Array.isArray(value)) throw new Error(`'${context}.parameters' must be an array.`);
+  const seen = new Set<string>();
   return value.flatMap((item, index): ApiParameter[] => {
-    if (!isRecord(item)) {
-      throw new Error(`'${context}.parameters[${index}]' must be an object.`);
-    }
+    if (!isRecord(item)) throw new Error(`'${context}.parameters[${index}]' must be an object.`);
     let resolved: Record<string, unknown> = item;
     const references = new Set<string>();
     while (typeof resolved.$ref === "string") {
       const reference = resolved.$ref;
-      if (references.has(reference)) {
-        throw new Error(`Cyclic parameter reference '${reference}' in '${context}'.`);
-      }
+      if (references.has(reference)) throw new Error(`Cyclic parameter reference '${reference}' in '${context}'.`);
       references.add(reference);
-      const siblings = { ...resolved };
-      delete siblings.$ref;
+      const siblings = { ...resolved }; delete siblings.$ref;
       resolved = { ...resolveLocalReference(document, reference, context), ...siblings };
     }
     if (typeof resolved.name !== "string" || resolved.name.trim() === "" || typeof resolved.in !== "string") {
       throw new Error(`'${context}.parameters[${index}]' must declare a non-empty name and an 'in' location.`);
     }
-    if (!["query", "header", "path", "cookie"].includes(resolved.in)) {
-      throw new Error(`Parameter '${resolved.name}' in '${context}' has an unsupported location '${resolved.in}'.`);
-    }
+    if (!["query", "header", "path", "cookie"].includes(resolved.in)) throw new Error(`Parameter '${resolved.name}' in '${context}' has an unsupported location '${resolved.in}'.`);
+    if (resolved.in === "header" && !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(resolved.name)) throw new Error(`Header parameter name '${resolved.name}' in '${context}' is not a valid HTTP field name.`);
+    const key = `${resolved.in}:${resolved.name.toLowerCase()}`;
+    if (seen.has(key)) throw new Error(`'${context}.parameters' contains duplicate parameter '${resolved.name}' in '${resolved.in}'.`);
+    seen.add(key);
     const schema = isRecord(resolved.schema) ? resolved.schema : undefined;
-    const enumValues = schema && Array.isArray(schema.enum)
-      ? schema.enum.filter((entry): entry is string => typeof entry === "string")
-      : undefined;
+    const enumValues = schema && Array.isArray(schema.enum) ? schema.enum.filter((entry): entry is string => typeof entry === "string") : undefined;
     return [{
-      name: resolved.name,
-      location: resolved.in,
-      required: resolved.required === true,
+      name: resolved.name, location: resolved.in, required: resolved.required === true,
       ...(typeof resolved.description === "string" ? { description: resolved.description } : {}),
       ...(schema && typeof schema.type === "string" ? { type: schema.type } : {}),
       ...(enumValues?.length ? { enumValues } : {})
     }];
   });
 }
-
 
 function summarizeSchema(value: unknown, document: unknown, context: string, depth = 0): ApiSchemaSummary | undefined {
   if (!isRecord(value) || depth > 2) return undefined;
@@ -183,22 +179,17 @@ function parseContent(value: unknown, document: unknown, context: string): Array
   return Object.entries(value).map(([mediaType, rawMedia]) => {
     const media = isRecord(rawMedia) ? rawMedia : {};
     const schema = summarizeSchema(media.schema, document, context);
-    const exampleEntry = isRecord(media.examples)
-      ? Object.values(media.examples).find((item): item is Record<string, unknown> =>
-          isRecord(item) && Object.prototype.hasOwnProperty.call(item, "value")
-        )
-      : undefined;
-    const example = Object.prototype.hasOwnProperty.call(media, "example")
-      ? media.example
-      : exampleEntry?.value;
-    return {
-      mediaType,
-      ...(schema ? { schema } : {}),
-      ...(example !== undefined ? { example } : {})
-    };
+    let example: unknown = media.example;
+    if (example === undefined && isRecord(media.examples)) {
+      for (const item of Object.values(media.examples)) {
+        if (!isRecord(item)) continue;
+        const resolved = typeof item.$ref === "string" ? resolveLocalReference(document, item.$ref, context) : item;
+        if (Object.prototype.hasOwnProperty.call(resolved, "value")) { example = resolved.value; break; }
+      }
+    }
+    return { mediaType, ...(schema ? { schema } : {}), ...(example !== undefined ? { example } : {}) };
   });
 }
-
 function parseRequestBody(value: unknown, context: string, document: unknown): ApiRequestBody | undefined {
   if (value === undefined) return undefined;
   if (!isRecord(value)) throw new Error(`'${context}.requestBody' must be an object.`);
@@ -220,7 +211,7 @@ function parseRequestBody(value: unknown, context: string, document: unknown): A
 }
 
 function parseResponses(value: unknown, document: unknown, context: string): ApiResponse[] {
-  if (!isRecord(value)) return [];
+  if (!isRecord(value) || Object.keys(value).length === 0) throw new Error(`'${context}.responses' must be a non-empty object.`);
   return Object.entries(value).map(([status, rawResponse]) => {
     let response = isRecord(rawResponse) ? rawResponse : {};
     const seen = new Set<string>();
@@ -228,18 +219,13 @@ function parseResponses(value: unknown, document: unknown, context: string): Api
       const reference = response.$ref;
       if (seen.has(reference)) throw new Error(`Cyclic response reference '${reference}' in '${context}'.`);
       seen.add(reference);
-      const siblings = { ...response };
-      delete siblings.$ref;
+      const siblings = { ...response }; delete siblings.$ref;
       response = { ...resolveLocalReference(document, reference, context), ...siblings };
     }
-    return {
-      status,
-      ...(typeof response.description === "string" ? { description: response.description } : {}),
-      content: parseContent(response.content, document, context)
-    };
+    if (typeof response.description !== "string") throw new Error(`Response '${status}' in '${context}' must declare a description.`);
+    return { status, description: response.description, content: parseContent(response.content, document, context) };
   });
 }
-
 function mergeParameters(pathParameters: ApiParameter[], operationParameters: ApiParameter[]): ApiParameter[] {
   const merged = new Map<string, ApiParameter>();
   for (const parameter of pathParameters) merged.set(`${parameter.location}:${parameter.name}`, parameter);
@@ -341,16 +327,27 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
   return { version: document.openapi, operations, byPath };
 }
 
-export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
-  const metadata = await stat(filePath);
-  if (!metadata.isFile()) throw new Error("The configured OpenAPI path is not a regular file.");
-  if (metadata.size > MAX_OPENAPI_FILE_BYTES) {
-    throw new Error(`The OpenAPI document exceeds the ${MAX_OPENAPI_FILE_BYTES / 1024 / 1024} MiB size limit.`);
-  }
-  const source = await readFile(filePath, "utf8");
-  return createOpenApiIndex(parse(source));
+export async export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
+  const handle = await open(filePath, "r");
+  try {
+    const openedMetadata = await handle.stat();
+    if (!openedMetadata.isFile()) throw new Error("The configured OpenAPI path is not a regular file.");
+    const canonicalPath = await realpath(filePath);
+    const canonicalMetadata = await stat(canonicalPath);
+    if (openedMetadata.dev !== canonicalMetadata.dev || openedMetadata.ino !== canonicalMetadata.ino) throw new Error("The configured OpenAPI file changed while it was being opened; retry loading the contract.");
+    if (openedMetadata.size > MAX_OPENAPI_FILE_BYTES) throw new Error(`The OpenAPI document exceeds the ${MAX_OPENAPI_FILE_BYTES / 1024 / 1024} MiB size limit.`);
+    const chunks: Buffer[] = [], buffer = Buffer.alloc(64 * 1024);
+    let total = 0, position = 0;
+    while (true) {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total > MAX_OPENAPI_FILE_BYTES) throw new Error(`The OpenAPI document exceeds the ${MAX_OPENAPI_FILE_BYTES / 1024 / 1024} MiB size limit.`);
+      chunks.push(Buffer.from(buffer.subarray(0, bytesRead))); position += bytesRead;
+    }
+    return createOpenApiIndex(parse(Buffer.concat(chunks).toString("utf8")));
+  } finally { await handle.close(); }
 }
-
 /**
  * Resolve the OpenAPI file shipped inside an installed public SDK package.
  * This reads package metadata and a data file only; it never imports or executes
