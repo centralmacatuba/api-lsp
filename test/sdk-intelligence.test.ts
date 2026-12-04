@@ -127,7 +127,11 @@ function run(client: Record<string, unknown>) { client.resources. }`;
 const client = new CentralMacatubaSDK();
 const view = <div>{client.resources.avisos.verificar()}</div>;`;
     const offset = tsx.indexOf("verificar") + 2;
-    expect(getSdkReferences(index!, tsx, offset)).toHaveLength(1);
+    expect(getSdkReferences(index!, tsx, offset, "Component.tsx")).toHaveLength(1);
+    const fragment = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+const view = <>{client.resources.avisos.verificar()}</>;`;
+    expect(getSdkReferences(index!, fragment, fragment.indexOf("verificar") + 2, "Component.tsx")).toHaveLength(1);
   });
 
   it("provides method hover from declaration types and JSDoc", async () => {
