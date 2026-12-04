@@ -233,8 +233,9 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
     // Never execute a workspace-provided TypeScript package. Use the version
     // bundled with this language server unless an explicit trust model exists.
     ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
-  } catch {
-    return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return undefined;
+    throw error;
   }
 
   const packageRoot = await findPackageRoot(sdkEntry, "@centralmacatuba/api");
