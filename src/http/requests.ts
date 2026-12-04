@@ -3,33 +3,84 @@ import type { ApiOperation, ApiParameter, OpenApiIndex } from "../openapi/index.
 
 const REQUEST_LINE = /^\s*([A-Za-z]+)\s+(\S*)/;
 const METHOD_PATTERN = /^[A-Za-z]+$/;
+const VARIABLE_LINE = /^\s*@([A-Za-z_][\w.-]*)\s*=\s*(.*?)\s*$/;
+const HEADER_LINE = /^\s*([!#$%&'*+.^_`|~0-9A-Za-z-]+)\s*:\s*(.*?)\s*$/;
 
+export interface ParsedHeader {
+  name: string;
+  value: string;
+  line: number;
+  start: number;
+  end: number;
+}
 export interface ParsedRequestLine {
   method: string;
   target: string;
+  resolvedTarget: string;
+  unresolvedVariables: string[];
+  headers: ParsedHeader[];
   line: number;
   targetStart: number;
   targetEnd: number;
 }
 
 export function parseRequestLines(text: string): ParsedRequestLine[] {
+  const lines = text.split(/\r?\n/);
+  const variables = new Map<string, string>();
+  for (const line of lines) {
+    const match = VARIABLE_LINE.exec(line);
+    if (match) variables.set(match[1]!, match[2]!);
+  }
   const requests: ParsedRequestLine[] = [];
-  text.split(/\r?\n/).forEach((lineText, line) => {
+  for (let line = 0; line < lines.length; line += 1) {
+    const lineText = lines[line]!;
     const match = REQUEST_LINE.exec(lineText);
-    if (!match) return;
+    if (!match || !METHOD_PATTERN.test(match[1]!)) continue;
     const method = match[1]!;
-    if (!METHOD_PATTERN.test(method)) return;
     const target = match[2] ?? "";
     const targetStart = match[0].length - target.length;
-    requests.push({ method: method.toLowerCase(), target, line, targetStart, targetEnd: targetStart + target.length });
-  });
+    const unresolvedVariables: string[] = [];
+    const resolvedTarget = target.replace(/\{\{([A-Za-z_][\w.-]*)\}\}/g, (whole, name: string) => {
+      const value = variables.get(name);
+      if (value === undefined) {
+        unresolvedVariables.push(name);
+        return whole;
+      }
+      return value;
+    });
+    const headers: ParsedHeader[] = [];
+    for (let headerLine = line + 1; headerLine < lines.length; headerLine += 1) {
+      const headerText = lines[headerLine]!;
+      if (!headerText.trim()) break;
+      const header = HEADER_LINE.exec(headerText);
+      if (!header) break;
+      headers.push({
+        name: header[1]!,
+        value: header[2]!,
+        line: headerLine,
+        start: headerText.indexOf(header[1]!),
+        end: headerText.length
+      });
+    }
+    requests.push({
+      method: method.toLowerCase(),
+      target,
+      resolvedTarget,
+      unresolvedVariables,
+      headers,
+      line,
+      targetStart,
+      targetEnd: targetStart + target.length
+    });
+  }
   return requests;
 }
 
 export function getRequestAtPosition(text: string, position: Position): ParsedRequestLine | undefined {
-  return parseRequestLines(text).find((request) =>
+  const requests = parseRequestLines(text);
+  return requests.find((request) =>
     request.line === position.line && position.character >= request.targetStart - 1
-  );
+  ) ?? requests.find((request) => request.headers.some((header) => header.line === position.line));
 }
 
 export function requestPath(target: string): string {
@@ -42,9 +93,9 @@ export function requestPath(target: string): string {
   }
 }
 
-function matchesPathTemplate(template: string, requestPathname: string): boolean {
+function matchesPathTemplate(template: string, pathname: string): boolean {
   const templateParts = template.split("/");
-  const requestParts = requestPathname.split("/");
+  const requestParts = pathname.split("/");
   if (templateParts.length !== requestParts.length) return false;
   return templateParts.every((part, index) => {
     const requestPart = requestParts[index] ?? "";
@@ -62,6 +113,18 @@ export function getOperationsForPath(index: OpenApiIndex, target: string): ApiOp
   return [];
 }
 
+export function getPathParameters(operation: ApiOperation, target: string): Map<string, string> {
+  const template = operation.path.split("/");
+  const actual = requestPath(target).split("/");
+  const values = new Map<string, string>();
+  if (template.length !== actual.length) return values;
+  template.forEach((part, index) => {
+    const match = /^\{([^{}]+)\}$/.exec(part);
+    if (match && actual[index]) values.set(match[1]!, decodeURIComponent(actual[index]!));
+  });
+  return values;
+}
+
 export function completePaths(index: OpenApiIndex, prefix: string): ApiOperation[] {
   return index.operations.filter((operation) => operation.path.startsWith(prefix));
 }
@@ -72,17 +135,23 @@ export function completeQueryParameters(index: OpenApiIndex, method: string, tar
   const operation = getOperationsForPath(index, targetPrefix)
     .find((candidate) => candidate.method === method.toLowerCase());
   if (!operation) return [];
-
   const query = targetPrefix.slice(queryStart + 1).split("#", 1)[0] ?? "";
   const parts = query.split("&");
   const current = parts.at(-1) ?? "";
   if (current.includes("=")) return [];
-
   const used = new Set(parts.slice(0, -1).map((part) => part.split("=", 1)[0]));
   return operation.parameters.filter((parameter) =>
-    parameter.location === "query" &&
-    !used.has(parameter.name) &&
-    parameter.name.startsWith(current)
+    parameter.location === "query" && !used.has(parameter.name) && parameter.name.startsWith(current)
+  );
+}
+
+export function completeHeaderParameters(operation: ApiOperation, headerPrefix: string, suppliedHeaders: string[]): ApiParameter[] {
+  const currentName = headerPrefix.split(":", 1)[0]!.trim().toLowerCase();
+  const used = new Set(suppliedHeaders.map((name) => name.toLowerCase()));
+  return operation.parameters.filter((parameter) =>
+    parameter.location === "header" &&
+    !used.has(parameter.name.toLowerCase()) &&
+    parameter.name.toLowerCase().startsWith(currentName)
   );
 }
 
