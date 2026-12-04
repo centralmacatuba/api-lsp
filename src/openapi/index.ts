@@ -187,6 +187,7 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
         if (!isRecord(item)) continue;
         const resolved = typeof item.$ref === "string" ? resolveLocalReference(document, item.$ref, context) : item;
         if (Object.prototype.hasOwnProperty.call(resolved, "value")) { example = resolved.value; break; }
+        if (Object.prototype.hasOwnProperty.call(resolved, "externalValue")) { example = resolved.externalValue; break; }
       }
     }
     return { mediaType, ...(schema ? { schema } : {}), ...(example !== undefined ? { example } : {}) };
