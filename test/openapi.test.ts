@@ -220,6 +220,42 @@ Accept: application/json
     expect([...getPathParameters(operation, "/items/abc")]).toEqual([["itemId", "abc"]]);
   });
 
+  it("resolves local requestBody, schema and response references", () => {
+    const index = createOpenApiIndex({
+      openapi: "3.1.2",
+      components: {
+        schemas: {
+          Item: { type: "object", properties: { id: { type: "string" } } }
+        },
+        requestBodies: {
+          CreateItem: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Item" } } }
+          }
+        },
+        responses: {
+          ItemResponse: {
+            description: "Item response",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Item" } } }
+          }
+        }
+      },
+      paths: {
+        "/items": {
+          post: {
+            requestBody: { $ref: "#/components/requestBodies/CreateItem" },
+            responses: { "201": { $ref: "#/components/responses/ItemResponse" } }
+          }
+        }
+      }
+    });
+    const operation = findOperation(index, "post", "/items")!;
+    expect(operation.requestBody?.required).toBe(true);
+    expect(operation.requestBody?.content[0]?.schema?.properties[0]?.name).toBe("id");
+    expect(operation.responses[0]?.description).toBe("Item response");
+    expect(operation.responses[0]?.content[0]?.schema?.properties[0]?.name).toBe("id");
+  });
+
   it("suggests a required header even when completing its own partial name", () => {
     const index = createOpenApiIndex({
       openapi: "3.1.2",
