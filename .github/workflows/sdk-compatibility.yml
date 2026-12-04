@@ -94,7 +94,7 @@ jobs:
       - name: Validate api-lsp
         run: |
           pnpm typecheck
-          pnpm exec vitest run --dir test --exclude test/lsp-integration.test.ts
+          pnpm exec vitest run test/openapi.test.ts test/http-requests.test.ts test/package-metadata.test.ts test/sdk-intelligence.test.ts
           pnpm build
           pnpm test:integration
           pnpm pack --dry-run
