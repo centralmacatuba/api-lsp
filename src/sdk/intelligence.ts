@@ -167,7 +167,7 @@ function resolveMemberPath(members: SdkMember[], segments: string[], allowPartia
   return current ?? currentMembers;
 }
 
-function getExpressionContext(index: SdkTypeIndex, text: string, offset: number): {
+function getExpressionContext(index: SdkTypeIndex, text: string, offset: number, fileName?: string): {
   members: SdkMember[];
   member?: SdkMember;
 } | undefined {
@@ -178,10 +178,11 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
   const trailingDot = before.endsWith(".");
   const segments = expression.split(".");
   const root = segments.shift()!;
+  const tsx = fileName ? /\.(?:tsx|jsx)$/i.test(fileName) : /<\w[\w.-]*(?:\s|>)/.test(text);
   const source = index.typescript.createSourceFile(
-    "workspace-document" + (/<\w[\w.-]*(?:\s|>)/.test(text) ? ".tsx" : ".ts"),
+    fileName ?? (tsx ? "workspace-document.tsx" : "workspace-document.ts"),
     text, index.typescript.ScriptTarget.Latest, true,
-    /<\w[\w.-]*(?:\s|>)/.test(text) ? index.typescript.ScriptKind.TSX : index.typescript.ScriptKind.TS
+    tsx ? index.typescript.ScriptKind.TSX : index.typescript.ScriptKind.TS
   );
   const aliases = getSdkVariableAliases(index.typescript, source);
   if (!aliases.size || !isSdkInstanceVariable(index.typescript, source, root, aliases, match.index)) return undefined;
@@ -298,19 +299,19 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
   };
 }
 
-export function getSdkCompletions(index: SdkTypeIndex, text: string, offset: number): SdkMember[] {
-  const context = getExpressionContext(index, text, offset);
+export function getSdkCompletions(index: SdkTypeIndex, text: string, offset: number, fileName?: string): SdkMember[] {
+  const context = getExpressionContext(index, text, offset, fileName);
   return context?.members ?? [];
 }
 
-export function getSdkHover(index: SdkTypeIndex, text: string, offset: number): SdkMember | undefined {
+export function getSdkHover(index: SdkTypeIndex, text: string, offset: number, fileName?: string): SdkMember | undefined {
   const left = text.slice(0, offset);
   const right = text.slice(offset);
   const leftChain = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\.?$/.exec(left)?.[0] ?? "";
   const rightWord = /^[\w$]*/.exec(right)?.[0] ?? "";
   const expressionEnd = offset + rightWord.length;
   if (!leftChain || !rightWord && left.endsWith(".")) return undefined;
-  return getExpressionContext(index, text, expressionEnd)?.member;
+  return getExpressionContext(index, text, expressionEnd, fileName)?.member;
 }
 
 
@@ -346,8 +347,8 @@ function getSdkMemberPath(
   return segments.join(".");
 }
 
-export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, offset: number): string | undefined {
-  const isTsx = /<\w[\w.-]*(?:\s|>)/.test(text);
+export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, offset: number, fileName?: string): string | undefined {
+  const isTsx = fileName ? /\.(?:tsx|jsx)$/i.test(fileName) : /<\w[\w.-]*(?:\s|>)/.test(text);
   const source = index.typescript.createSourceFile(
     isTsx ? "workspace-references.tsx" : "workspace-references.ts",
     text, index.typescript.ScriptTarget.Latest, true,
@@ -359,10 +360,10 @@ export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, off
   return candidate && getSdkHover(index, text, offset) ? candidate : undefined;
 }
 
-export function findSdkReferenceOffsets(text: string, expression: string, index?: SdkTypeIndex): number[] {
+export function findSdkReferenceOffsets(text: string, expression: string, index?: SdkTypeIndex, fileName?: string): number[] {
   if (!index) return [];
   const ts = index.typescript;
-  const isTsx = /<\w[\w.-]*(?:\s|>)/.test(text);
+  const isTsx = fileName ? /\.(?:tsx|jsx)$/i.test(fileName) : /<\w[\w.-]*(?:\s|>)/.test(text);
   const source = ts.createSourceFile("workspace-references" + (isTsx ? ".tsx" : ".ts"), text, ts.ScriptTarget.Latest, true, isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const offsets: number[] = [];
   const visit = (node: TypeScript.Node): void => {
@@ -380,7 +381,7 @@ export function findSdkReferenceOffsets(text: string, expression: string, index?
   return offsets;
 }
 
-export function getSdkReferences(index: SdkTypeIndex, text: string, offset: number): number[] {
-  const expression = getSdkReferenceExpression(index, text, offset);
-  return expression ? findSdkReferenceOffsets(text, expression, index) : [];
+export function getSdkReferences(index: SdkTypeIndex, text: string, offset: number, fileName?: string): number[] {
+  const expression = getSdkReferenceExpression(index, text, offset, fileName);
+  return expression ? findSdkReferenceOffsets(text, expression, index, fileName) : [];
 }
