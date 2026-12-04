@@ -126,54 +126,57 @@ function parseParameters(value: unknown, context: string, document: unknown): Ap
 }
 
 function summarizeSchema(value: unknown, document: unknown, context: string, depth = 0): ApiSchemaSummary | undefined {
-  if (!isRecord(value) || depth > 2) return undefined;
+  if (!isRecord(value) || depth > 5) return undefined;
   let resolved = value;
   const seen = new Set<string>();
   while (typeof resolved.$ref === "string") {
     const reference = resolved.$ref;
     if (seen.has(reference)) throw new Error(`Cyclic schema reference '${reference}' in '${context}'.`);
     seen.add(reference);
-    const siblings = { ...resolved };
-    delete siblings.$ref;
+    const siblings = { ...resolved }; delete siblings.$ref;
     resolved = { ...resolveLocalReference(document, reference, context), ...siblings };
   }
-  const schemaValue: Record<string, unknown> = resolved;
-  const requiredProperties = Array.isArray(schemaValue.required)
-    ? schemaValue.required.filter((entry): entry is string => typeof entry === "string")
-    : [];
-  const properties = isRecord(schemaValue.properties)
-    ? Object.entries(schemaValue.properties).map(([name, property]) => {
-        let schema = isRecord(property) ? property : {};
-        const seenPropertyRefs = new Set<string>();
-        while (typeof schema.$ref === "string") {
-          const reference = schema.$ref;
-          if (seenPropertyRefs.has(reference)) throw new Error(`Cyclic property schema reference '${reference}' in '${context}'.`);
-          seenPropertyRefs.add(reference);
-          const siblings = { ...schema };
-          delete siblings.$ref;
-          schema = { ...resolveLocalReference(document, reference, context), ...siblings };
-        }
-        return {
-          name,
-          ...(typeof schema.type === "string" ? { type: schema.type } : {}),
-          ...(typeof schema.description === "string" ? { description: schema.description } : {}),
-          required: requiredProperties.includes(name),
-          ...(Object.prototype.hasOwnProperty.call(schema, "example") ? { example: schema.example } : {}),
-          ...(Array.isArray(schema.enum) ? { enumValues: schema.enum } : {})
-        };
-      })
-    : [];
+  const schemaValue: Record<string, unknown> = { ...resolved };
+  const required = new Set<string>(Array.isArray(schemaValue.required) ? schemaValue.required.filter((x): x is string => typeof x === "string") : []);
+  const merged: Record<string, unknown> = isRecord(schemaValue.properties) ? { ...schemaValue.properties } : {};
+  for (const member of Array.isArray(schemaValue.allOf) ? schemaValue.allOf : []) {
+    const part = summarizeSchema(member, document, context, depth + 1);
+    if (!part) continue;
+    for (const name of part.requiredProperties) required.add(name);
+    for (const property of part.properties) if (!(property.name in merged)) merged[property.name] = {
+      type: property.type, description: property.description, example: property.example, enum: property.enumValues,
+      ...(property.properties ? { properties: Object.fromEntries(property.properties.map((p) => [p.name, p])) } : {})
+    };
+  }
+  const properties = Object.entries(merged).map(([name, raw]) => {
+    let property = isRecord(raw) ? raw : {};
+    const refs = new Set<string>();
+    while (typeof property.$ref === "string") {
+      const ref = property.$ref;
+      if (refs.has(ref)) throw new Error(`Cyclic property schema reference '${ref}' in '${context}'.`);
+      refs.add(ref);
+      const siblings = { ...property }; delete siblings.$ref;
+      property = { ...resolveLocalReference(document, ref, context), ...siblings };
+    }
+    const nested = summarizeSchema(property, document, context, depth + 1);
+    return {
+      name, ...(typeof property.type === "string" ? { type: property.type } : {}),
+      ...(typeof property.description === "string" ? { description: property.description } : {}),
+      required: required.has(name),
+      ...(Object.prototype.hasOwnProperty.call(property, "example") ? { example: property.example } : {}),
+      ...(Array.isArray(property.enum) ? { enumValues: property.enum } : {}),
+      ...(nested?.properties.length ? { properties: nested.properties } : {})
+    };
+  });
   return {
     ...(typeof schemaValue.type === "string" ? { type: schemaValue.type } : {}),
     ...(typeof schemaValue.format === "string" ? { format: schemaValue.format } : {}),
     ...(typeof schemaValue.description === "string" ? { description: schemaValue.description } : {}),
-    requiredProperties,
-    properties,
+    requiredProperties: [...required], properties,
     ...(Object.prototype.hasOwnProperty.call(schemaValue, "example") ? { example: schemaValue.example } : {}),
     ...(Array.isArray(schemaValue.enum) ? { enumValues: schemaValue.enum } : {})
   };
 }
-
 function parseContent(value: unknown, document: unknown, context: string): Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }> {
   if (!isRecord(value)) return [];
   return Object.entries(value).map(([mediaType, rawMedia]) => {
@@ -255,78 +258,50 @@ function getPathParameterNames(route: string): string[] {
 
 export function createOpenApiIndex(document: unknown): OpenApiIndex {
   if (!isRecord(document) || typeof document.openapi !== "string" ||
-      !/^3\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(document.openapi)) {
-    throw new Error("Expected an OpenAPI 3.x document with a valid 'openapi' version field.");
-  }
-  if (!isRecord(document.paths)) {
-    throw new Error("The OpenAPI document must contain a 'paths' object.");
-  }
-
+      !/^3\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(document.openapi)) throw new Error("Expected an OpenAPI 3.x document with a valid 'openapi' version field.");
+  if (!isRecord(document.paths)) throw new Error("The OpenAPI document must contain a 'paths' object.");
   const operations: ApiOperation[] = [];
-  for (const [route, rawPathItem] of Object.entries(document.paths)) {
-    if (!route.startsWith("/") || route.includes("?") || route.includes("#")) {
-      throw new Error(`OpenAPI path '${route}' must start with '/' and must not contain a query or fragment.`);
-    }
-    if (!isRecord(rawPathItem)) {
-      throw new Error(`OpenAPI path item '${route}' must be an object.`);
+  for (const [route, rawValue] of Object.entries(document.paths)) {
+    if (!route.startsWith("/") || route.includes("?") || route.includes("#")) throw new Error(`OpenAPI path '${route}' must start with '/' and must not contain a query or fragment.`);
+    if (!isRecord(rawValue)) throw new Error(`OpenAPI path item '${route}' must be an object.`);
+    let pathItem = rawValue;
+    const seenRefs = new Set<string>();
+    while (typeof pathItem.$ref === "string") {
+      const ref = pathItem.$ref;
+      if (seenRefs.has(ref)) throw new Error(`Cyclic path item reference '${ref}' in '${route}'.`);
+      seenRefs.add(ref);
+      const siblings = { ...pathItem }; delete siblings.$ref;
+      pathItem = { ...resolveLocalReference(document, ref, `paths.${route}`), ...siblings };
     }
     const pathParameterNames = getPathParameterNames(route);
-    const pathParameters = parseParameters(rawPathItem.parameters, `paths.${route}`, document);
-
+    const pathParameters = parseParameters(pathItem.parameters, `paths.${route}`, document);
     for (const method of HTTP_METHODS) {
-      const rawOperation = rawPathItem[method];
+      const rawOperation = pathItem[method];
       if (rawOperation === undefined) continue;
-      if (!isRecord(rawOperation)) {
-        throw new Error(`Operation '${method.toUpperCase()} ${route}' must be an object.`);
-      }
-      const parameters = mergeParameters(
-        pathParameters,
-        parseParameters(rawOperation.parameters, `paths.${route}.${method}`, document)
-      );
+      if (!isRecord(rawOperation)) throw new Error(`Operation '${method.toUpperCase()} ${route}' must be an object.`);
+      const operationParameters = parseParameters(rawOperation.parameters, `paths.${route}.${method}`, document);
+      const parameters = mergeParameters(pathParameters, operationParameters);
       for (const parameterName of pathParameterNames) {
-        const parameter = parameters.find((candidate) =>
-          candidate.location === "path" && candidate.name === parameterName
-        );
-        if (!parameter || !parameter.required) {
-          throw new Error(`Operation '${method.toUpperCase()} ${route}' must declare path parameter '${parameterName}' as required.`);
-        }
+        const parameter = parameters.find((p) => p.location === "path" && p.name === parameterName);
+        if (!parameter || !parameter.required) throw new Error(`Operation '${method.toUpperCase()} ${route}' must declare path parameter '${parameterName}' as required.`);
       }
-      const duplicateKeys = new Set<string>();
-      for (const parameter of parameters) {
-        const key = `${parameter.location}:${parameter.name}`;
-        if (duplicateKeys.has(key)) {
-          throw new Error(`Operation '${method.toUpperCase()} ${route}' contains duplicate parameter '${parameter.name}' in '${parameter.location}'.`);
-        }
-        duplicateKeys.add(key);
-      }
-      const responses = isRecord(rawOperation.responses) ? Object.keys(rawOperation.responses) : [];
+      if (!isRecord(rawOperation.responses) || Object.keys(rawOperation.responses).length === 0) throw new Error(`Operation '${method.toUpperCase()} ${route}' must declare a non-empty 'responses' object.`);
+      const responses = parseResponses(rawOperation.responses, document, `paths.${route}.${method}`);
       operations.push({
-        path: route,
-        method,
-        parameters,
+        path: route, method, parameters,
         requestBody: parseRequestBody(rawOperation.requestBody, `paths.${route}.${method}`, document),
-        responses: parseResponses(rawOperation.responses, document, `paths.${route}.${method}`),
-        tags: Array.isArray(rawOperation.tags)
-          ? rawOperation.tags.filter((tag): tag is string => typeof tag === "string")
-          : [],
-        deprecated: rawOperation.deprecated === true,
-        responseStatuses: responses,
+        responses, tags: Array.isArray(rawOperation.tags) ? rawOperation.tags.filter((tag): tag is string => typeof tag === "string") : [],
+        deprecated: rawOperation.deprecated === true, responseStatuses: responses.map((response) => response.status),
         ...(typeof rawOperation.summary === "string" ? { summary: rawOperation.summary } : {}),
         ...(typeof rawOperation.description === "string" ? { description: rawOperation.description } : {}),
         ...(typeof rawOperation.operationId === "string" ? { operationId: rawOperation.operationId } : {})
       });
     }
   }
-
   const byPath = new Map<string, ApiOperation[]>();
-  for (const operation of operations) {
-    const current = byPath.get(operation.path) ?? [];
-    current.push(operation);
-    byPath.set(operation.path, current);
-  }
+  for (const operation of operations) { const current = byPath.get(operation.path) ?? []; current.push(operation); byPath.set(operation.path, current); }
   return { version: document.openapi, operations, byPath };
 }
-
 export async export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
   const handle = await open(filePath, "r");
   try {
