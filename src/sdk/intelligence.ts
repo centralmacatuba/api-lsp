@@ -179,9 +179,9 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
   const segments = expression.split(".");
   const root = segments.shift()!;
   const source = index.typescript.createSourceFile(
-    "workspace-document" + (text.includes("<") ? ".tsx" : ".ts"),
+    "workspace-document" + (/<\w[\w.-]*(?:\s|>)/.test(text) ? ".tsx" : ".ts"),
     text, index.typescript.ScriptTarget.Latest, true,
-    text.includes("<") ? index.typescript.ScriptKind.TSX : index.typescript.ScriptKind.TS
+    /<\w[\w.-]*(?:\s|>)/.test(text) ? index.typescript.ScriptKind.TSX : index.typescript.ScriptKind.TS
   );
   const aliases = getSdkVariableAliases(index.typescript, source);
   if (!aliases.size || !isSdkInstanceVariable(index.typescript, source, root, aliases, match.index)) return undefined;
@@ -230,13 +230,13 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
   let ts: typeof import("typescript");
   try {
     sdkEntry = requireFromWorkspace.resolve("@centralmacatuba/api");
-    // Never execute a workspace-provided TypeScript package. Use the version
-    // bundled with this language server unless an explicit trust model exists.
-    ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return undefined;
     throw error;
   }
+  // Never execute a workspace-provided TypeScript package. Use the version
+  // bundled with this language server unless an explicit trust model exists.
+  ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
 
   const packageRoot = await findPackageRoot(sdkEntry, "@centralmacatuba/api");
   if (!packageRoot) return undefined;
