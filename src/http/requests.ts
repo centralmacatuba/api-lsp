@@ -161,6 +161,7 @@ export function completeQueryParameters(index: OpenApiIndex, method: string, tar
 export function completeHeaderParameters(operation: ApiOperation, headerPrefix: string, suppliedHeaders: string[]): ApiParameter[] {
   const currentName = headerPrefix.split(":", 1)[0]!.trim().toLowerCase();
   const used = new Set(suppliedHeaders.map((name) => name.toLowerCase()));
+  if (currentName) used.delete(currentName);
   return operation.parameters.filter((parameter) =>
     parameter.location === "header" &&
     !used.has(parameter.name.toLowerCase()) &&
