@@ -123,7 +123,10 @@ const unrelated = { resources: { avisos: { verificar() {} } } };
 unrelated.resources.avisos.verificar();
 `;
     const referenceOffset = referenceSource.indexOf("verificar") + 2;
-    expect(getSdkReferences(index!, referenceSource, referenceOffset)).toHaveLength(2);
+    const references = getSdkReferences(index!, referenceSource, referenceOffset);
+    expect(references).toHaveLength(2);
+    expect(references.map((offset) => referenceSource.slice(offset, offset + "resources.avisos.verificar".length)))
+      .toEqual(["resources.avisos.verificar", "resources.avisos.verificar"]);
   });
 
   it("does not offer SDK completions for unrelated variables", async () => {
