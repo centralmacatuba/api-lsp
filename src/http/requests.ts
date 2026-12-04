@@ -1,8 +1,8 @@
 import type { Position } from "vscode-languageserver";
 import type { ApiOperation, ApiParameter, OpenApiIndex } from "../openapi/index.js";
 
-const REQUEST_LINE = /^\s*([A-Za-z]+)\s+(\S*)/;
-const METHOD_PATTERN = /^[A-Za-z]+$/;
+const HTTP_METHOD_PATTERN = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)$/i;
+const REQUEST_LINE = /^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)\s+(\S*)?/i;
 const VARIABLE_LINE = /^\s*@([A-Za-z_][\w.-]*)\s*=\s*(.*?)\s*$/;
 const HEADER_LINE = /^\s*([!#$%&'*+.^_`|~0-9A-Za-z-]+)(?:\s*:\s*(.*?)\s*)?$/;
 
@@ -36,7 +36,7 @@ export function parseRequestLines(text: string): ParsedRequestLine[] {
   for (let line = 0; line < lines.length; line += 1) {
     const lineText = lines[line]!;
     const match = REQUEST_LINE.exec(lineText);
-    if (!match || !METHOD_PATTERN.test(match[1]!)) continue;
+    if (!match || !HTTP_METHOD_PATTERN.test(match[1]!)) continue;
     const method = match[1]!;
     const target = match[2] ?? "";
     const targetStart = match[0].length - target.length;
@@ -92,7 +92,9 @@ export function parseRequestLines(text: string): ParsedRequestLine[] {
 export function getRequestAtPosition(text: string, position: Position): ParsedRequestLine | undefined {
   const requests = parseRequestLines(text);
   return requests.find((request) =>
-    request.line === position.line && position.character >= request.targetStart - 1
+    request.line === position.line &&
+    position.character >= Math.max(0, request.targetStart - request.method.length - 1) &&
+    position.character <= request.targetEnd
   ) ?? requests.find((request) => request.headers.some((header) => header.line === position.line));
 }
 
@@ -139,7 +141,13 @@ export function getPathParameters(operation: ApiOperation, target: string): Map<
 }
 
 export function completePaths(index: OpenApiIndex, prefix: string): ApiOperation[] {
-  return index.operations.filter((operation) => operation.path.startsWith(prefix));
+  let normalizedPrefix = prefix;
+  try {
+    if (/^https?:\/\//i.test(prefix)) normalizedPrefix = new URL(prefix).pathname;
+  } catch {
+    return [];
+  }
+  return index.operations.filter((operation) => operation.path.startsWith(normalizedPrefix));
 }
 
 export function completeQueryParameters(index: OpenApiIndex, method: string, targetPrefix: string): ApiParameter[] {
@@ -152,7 +160,10 @@ export function completeQueryParameters(index: OpenApiIndex, method: string, tar
   const parts = query.split("&");
   const current = parts.at(-1) ?? "";
   if (current.includes("=")) return [];
-  const used = new Set(parts.slice(0, -1).map((part) => part.split("=", 1)[0]));
+  const used = new Set(parts.slice(0, -1).map((part) => {
+    const rawName = part.split("=", 1)[0] ?? "";
+    try { return decodeURIComponent(rawName); } catch { return rawName; }
+  }));
   return operation.parameters.filter((parameter) =>
     parameter.location === "query" && !used.has(parameter.name) && parameter.name.startsWith(current)
   );
