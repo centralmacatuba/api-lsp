@@ -313,9 +313,10 @@ connection.onCompletion((params) => {
   }
   if (!apiIndex || !isHttpDocument(document.uri, document.languageId)) return [];
   const request = getRequestAtPosition(document.getText(), params.position);
-  if (!request || params.position.character < request.targetStart) return [];
-  const lineText = document.getText().split(/\\r?\\n/)[params.position.line] ?? "";
+  if (!request) return [];
   const header = request.headers.find((item) => item.line === params.position.line);
+  if (!header && params.position.character < request.targetStart) return [];
+  const lineText = document.getText().split(/\r?\n/)[params.position.line] ?? "";
   if (header) {
     const operation = findOperation(apiIndex, request.method, request.resolvedTarget);
     if (!operation) return [];
@@ -417,16 +418,32 @@ connection.onCodeAction((params) => {
   if (!document || !isHttpDocument(document.uri, document.languageId)) return [];
   const actions = [];
   for (const diagnostic of params.context.diagnostics) {
-    if (diagnostic.code !== "missing-required-query-parameter" ||
+    if ((diagnostic.code !== "missing-required-query-parameter" &&
+         diagnostic.code !== "missing-required-header-parameter") ||
         typeof diagnostic.data !== "object" || diagnostic.data === null ||
         !("parameterName" in diagnostic.data) || typeof diagnostic.data.parameterName !== "string") continue;
     const request = parseRequestLines(document.getText()).find((item) => item.line === diagnostic.range.start.line);
     if (!request) continue;
+    const parameterName = diagnostic.data.parameterName;
+    if (diagnostic.code === "missing-required-header-parameter") {
+      const lineLength = document.getText().split(/\r?\n/)[request.line]?.length ?? request.targetEnd;
+      const newline = document.getText().includes("\r\n") ? "\r\n" : "\n";
+      actions.push({
+        title: `Adicionar header obrigatório '${parameterName}'`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        isPreferred: true,
+        edit: { changes: { [document.uri]: [{
+          range: { start: { line: request.line, character: lineLength }, end: { line: request.line, character: lineLength } },
+          newText: `${newline}${parameterName}: `
+        }] } }
+      });
+      continue;
+    }
     const fragmentIndex = request.target.indexOf("#");
     const targetInsertion = fragmentIndex >= 0 ? fragmentIndex : request.target.length;
     const insertionCharacter = request.targetStart + targetInsertion;
     const separator = request.target.includes("?") ? (request.target.endsWith("?") ? "" : "&") : "?";
-    const parameterName = diagnostic.data.parameterName;
     actions.push({
       title: `Adicionar parâmetro obrigatório '${parameterName}'`,
       kind: CodeActionKind.QuickFix,
