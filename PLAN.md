@@ -80,17 +80,25 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 - [x] Document Symbols para operações em arquivos HTTP.
 - [x] Go to Definition e Find References para membros da SDK com origem em declarações públicas.
+- [x] Resolver Find References com AST TypeScript, ignorando comentários/strings e encontrando chamadas equivalentes em instâncias diferentes da SDK.
 - [x] Diagnósticos de parâmetros obrigatórios e operações depreciadas.
 - [x] Code Action para inserir parâmetros de query obrigatórios ausentes.
+- [x] Diagnósticos e autocomplete de headers definidos no OpenAPI, incluindo quick fix para headers obrigatórios.
+- [x] Diagnóstico de ausência de requestBody obrigatório.
+- [x] Interpolação estática de variáveis `@nome = valor` em arquivos HTTP; variáveis não resolvidas não geram falsos positivos.
+- [x] Indexação e hover de requestBody/responses com schemas, propriedades, campos obrigatórios, tipos, enums e exemplos.
+- [x] Resolução de referências locais para requestBody, schemas e responses.
+- [x] Monitoramento do contrato OpenAPI e recarga automática com revalidação dos documentos abertos.
 - [ ] Diagnósticos de incompatibilidades entre chamadas SDK e assinaturas: manter o TypeScript Language Server como autoridade e evitar duplicar seu type checker.
-- Suporte a headers e exemplos de requisição quando definidos no contrato.
 
-### Marco 4 — distribution-integration
+### Marco 4 — distribution-integration (adiado)
 
-- Cliente/extensão para VS Code e editores compatíveis.
-- Instalação e configuração documentadas.
-- Integração opcional com APM e Agent Marketplace.
-- Publicação npm com proveniência, release notes e cadeia de suprimentos verificável.
+- [ ] Cliente/extensão para VS Code e editores compatíveis.
+- [x] Documentação de instalação, configuração, capacidades e limitações do servidor independente.
+- [ ] Integração opcional com APM e Agent Marketplace.
+- [ ] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável.
+
+A extensão para VS Code e a integração com APM/marketplace estão explicitamente fora do escopo desta etapa.
 
 ## 7. Segurança e privacidade
 
@@ -123,8 +131,8 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 ## 10. Progresso e limites conhecidos
 
-A base OpenAPI/HTTP foi endurecida com validação estrutural, limite de tamanho e proteção contra symlinks; foram adicionados diagnósticos de parâmetros obrigatórios/depreciação, Document Symbols e um teste LSP real por stdio. A execução de sincronização anterior do lockfile passou com auditoria sem vulnerabilidades conhecidas e 13 testes unitários aprovados.
+A base OpenAPI/HTTP inclui validação estrutural, limite de tamanho, proteção contra symlinks, diagnósticos de query/header/body, quick fixes, variáveis de arquivos HTTP, schemas e exemplos de request/response e recarga automática do contrato. A inteligência SDK usa declarações públicas, TypeScript Compiler API e AST para referências mais precisas.
 
-As novas alterações ainda precisam ser executadas pela CI em Node.js 22/24. A inteligência básica de namespaces/métodos da SDK foi adicionada usando declarações públicas e TypeScript Compiler API, com testes unitários. Diagnósticos de incompatibilidade, navegação avançada e integração com editores permanecem como entregas posteriores.
+Os testes foram ampliados para cobrir variáveis HTTP, headers, parâmetros de rota, schemas e referências locais. As alterações desta etapa ainda precisam ser validadas pela CI em Node.js 22/24; não considerar os testes aprovados até a execução do workflow. Permanecem futuras as verificações semânticas avançadas das chamadas SDK, a extensão VS Code e a integração com APM/marketplace.
 
 Nenhuma publicação, PR ou merge faz parte deste plano sem autorização explícita.
