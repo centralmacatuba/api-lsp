@@ -147,10 +147,20 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
     : [];
   const properties = isRecord(value.properties)
     ? Object.entries(value.properties).map(([name, property]) => {
-        const schema = isRecord(property) ? property : {};
+        let schema = isRecord(property) ? property : {};
+        const seenPropertyRefs = new Set<string>();
+        while (typeof schema.$ref === "string") {
+          const reference = schema.$ref;
+          if (seenPropertyRefs.has(reference)) throw new Error(`Cyclic property schema reference '${reference}' in '${context}'.`);
+          seenPropertyRefs.add(reference);
+          const siblings = { ...schema };
+          delete siblings.$ref;
+          schema = { ...resolveLocalReference(document, reference, context), ...siblings };
+        }
         return {
           name,
           ...(typeof schema.type === "string" ? { type: schema.type } : {}),
+          ...(typeof schema.format === "string" ? { type: schema.format } : {}),
           ...(typeof schema.description === "string" ? { description: schema.description } : {}),
           required: requiredProperties.includes(name),
           ...(Object.prototype.hasOwnProperty.call(schema, "example") ? { example: schema.example } : {}),
