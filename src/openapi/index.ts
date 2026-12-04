@@ -146,7 +146,10 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
     for (const name of part.requiredProperties) required.add(name);
     for (const property of part.properties) if (!(property.name in merged)) {
       merged[property.name] = { type: property.type, description: property.description, example: property.example, enum: property.enumValues,
-        ...(property.properties ? { properties: Object.fromEntries(property.properties.map((p) => [p.name, p])) } : {}) };
+        ...(property.properties ? {
+          properties: Object.fromEntries(property.properties.map((p) => [p.name, p])),
+          required: property.properties.filter((p) => p.required).map((p) => p.name)
+        } : {}) };
     }
   }
   const properties = Object.entries(merged).map(([name, raw]) => {
