@@ -37,6 +37,7 @@
   "devDependencies": {
     "@types/node": "^22.19.0",
     "tsup": "^8.5.0",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "pkg-pr-new": "0.0.95"
   }
 }
