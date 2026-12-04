@@ -21,6 +21,10 @@ export interface SdkTypeIndex {
   typescript: typeof import("typescript");
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function isInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
@@ -236,6 +240,7 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
   const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8")) as {
     types?: unknown;
     typings?: unknown;
+    exports?: unknown;
   };
   const exportRoot = isRecord(manifest.exports) ? manifest.exports["."] : undefined;
   const exportedTypes = isRecord(exportRoot) && typeof exportRoot.types === "string" ? exportRoot.types : undefined;
