@@ -114,8 +114,13 @@ client.resources.avisos.verificar`;
 
     const referenceSource = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
 const client = new CentralMacatubaSDK();
+const api = new CentralMacatubaSDK();
 client.resources.avisos.verificar();
-client.resources.avisos.verificar();
+api.resources.avisos.verificar();
+// client.resources.avisos.verificar()
+const note = "client.resources.avisos.verificar";
+const unrelated = { resources: { avisos: { verificar() {} } } };
+unrelated.resources.avisos.verificar();
 `;
     const referenceOffset = referenceSource.indexOf("verificar") + 2;
     expect(getSdkReferences(index!, referenceSource, referenceOffset)).toHaveLength(2);
