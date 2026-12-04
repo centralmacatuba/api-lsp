@@ -114,7 +114,7 @@ describe("createOpenApiIndex", () => {
     expect(() => createOpenApiIndex({
       openapi: "3.1.2",
       paths: { "/api/items": { get: { parameters: [{ $ref: "https://example.test/parameters.json#/Limit" }] } } }
-    })).toThrow(/External parameter reference/);
+    })).toThrow(/External component reference/);
   });
 
   it("rejects malformed parameter definitions", () => {
