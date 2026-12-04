@@ -229,7 +229,8 @@ Accept: application/json
       openapi: "3.1.2",
       components: {
         schemas: {
-          Item: { type: "object", properties: { id: { type: "string" } } }
+          ItemId: { type: "string", format: "uuid" },
+          Item: { type: "object", properties: { id: { $ref: "#/components/schemas/ItemId" } } }
         },
         requestBodies: {
           CreateItem: {
