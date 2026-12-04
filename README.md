@@ -77,9 +77,15 @@ Referências locais `$ref` para parâmetros são resolvidas. Referências extern
 A primeira versão reconhece linhas de requisição em arquivos `.http` e `.rest`:
 
 ```http
+@baseUrl = https://api.example.test
+@itemId = 123
+
 GET /api/items?limit=10
-GET https://api.example.test/api/items/123
+GET {{baseUrl}}/api/items/{{itemId}}
+X-CM-Client-Id: example-client
 ```
+
+As variáveis declaradas com `@nome = valor` são interpoladas estaticamente para correspondência com as rotas do contrato. O servidor não executa as requisições nem resolve variáveis externas/secretas.
 
 Autocomplete, hover e diagnósticos usam os caminhos e operações presentes no documento OpenAPI selecionado.
 
@@ -120,6 +126,6 @@ O Dependabot verifica semanalmente atualizações de dependências npm e GitHub 
 
 ## Estado do projeto
 
-A fundação OpenAPI/HTTP e a integração com o contrato distribuído pela SDK pública estão implementadas. O projeto segue em evolução, com foco em validação estrutural, testes de integração LSP, inteligência derivada das declarações públicas da SDK, recursos avançados de linguagem e distribuição para editores.
+A fundação OpenAPI/HTTP e a integração com o contrato distribuído pela SDK pública estão implementadas. O servidor oferece recarga automática do contrato, validação estática de variáveis/headers/corpos, schemas e exemplos em hover e referências SDK baseadas em AST. A extensão para VS Code e a integração com APM/marketplace estão adiadas e não são necessárias para utilizar o servidor LSP por clientes compatíveis.
 
 Consulte [PLAN.md](./PLAN.md) para o plano técnico e o estado das entregas.
