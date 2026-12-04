@@ -165,7 +165,8 @@ function validateDocument(document: TextDocument): void {
     for (const request of parseRequestLines(document.getText())) {
       if (request.unresolvedVariables.length > 0) continue;
       const target = request.resolvedTarget;
-      const pathOnly = requestPath(target);
+      // Keep interpolated values out of diagnostics; they may contain secrets.
+      const pathOnly = requestPath(request.target);
       if (!pathOnly.startsWith("/")) continue;
       const operations = getOperationsForPath(apiIndex, target);
       if (operations.length === 0) {
