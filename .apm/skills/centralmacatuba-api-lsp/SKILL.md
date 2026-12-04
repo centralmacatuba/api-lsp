@@ -23,7 +23,7 @@ The server is static and offline with respect to production services: it does no
 ## Requirements and availability
 
 - Node.js 22 or newer.
-- The npm package `@centralmacatuba/api-lsp@0.1.0` must be published and available to npm.
+- The npm package `@centralmacatuba/api-lsp@0.1.1` must be published and available to npm.
 - The public `@centralmacatuba/api` SDK should be installed in the workspace for the default OpenAPI contract and SDK declaration intelligence.
 
-APM writes the LSP client configuration; it does not install the server binary itself. The configured `npx` command resolves the published package when the LSP process starts.
+APM writes the LSP client configuration; it does not install the server binary itself. The configured `npx --package @centralmacatuba/api-lsp@0.1.1 centralmacatuba-api-lsp --stdio` command explicitly selects the package executable and starts the required STDIO transport. Version `0.1.1` is the patch release expected from the changeset in PR #1; publish it before enabling this integration.
