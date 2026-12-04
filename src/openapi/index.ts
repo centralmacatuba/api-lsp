@@ -72,8 +72,9 @@ function resolveLocalReference(document: unknown, reference: string, context: st
   }
   let segments: string[];
   try {
-    segments = reference.slice(2).split("/").map((segment) =>
-      decodeURIComponent(segment).replace(/~1/g, "/").replace(/~0/g, "~")
+    const decodedPointer = decodeURIComponent(reference.slice(1));
+    segments = decodedPointer.slice(1).split("/").map((segment) =>
+      segment.replace(/~1/g, "/").replace(/~0/g, "~")
     );
   } catch {
     throw new Error(`Component reference '${reference}' in '${context}' contains invalid URI encoding.`);
