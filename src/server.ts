@@ -368,7 +368,6 @@ connection.onCompletion((params) => {
     if (match) variables.set(match[1]!, match[2]!);
   }
   const prefix = request.target.slice(0, originalOffset).replace(/\{\{([A-Za-z_][\w.-]*)\}\}/g, (whole, name: string) => variables.get(name) ?? whole);
-  const resolvedOffset = prefix.length;
   if (prefix.includes("?")) {
     return completeQueryParameters(apiIndex, request.method, prefix).map((parameter) => ({
       label: parameter.name,
