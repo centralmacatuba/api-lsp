@@ -17,6 +17,10 @@
     "node": ">=22"
   },
   "packageManager": "pnpm@12.12.1",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
