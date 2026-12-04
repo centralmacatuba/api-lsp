@@ -143,10 +143,10 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
     const part = summarizeSchema(member, document, context, depth + 1);
     if (!part) continue;
     for (const name of part.requiredProperties) required.add(name);
-    for (const property of part.properties) if (!(property.name in merged)) merged[property.name] = {
-      type: property.type, description: property.description, example: property.example, enum: property.enumValues,
-      ...(property.properties ? { properties: Object.fromEntries(property.properties.map((p) => [p.name, p])) } : {})
-    };
+    for (const property of part.properties) if (!(property.name in merged)) {
+      merged[property.name] = { type: property.type, description: property.description, example: property.example, enum: property.enumValues,
+        ...(property.properties ? { properties: Object.fromEntries(property.properties.map((p) => [p.name, p])) } : {}) };
+    }
   }
   const properties = Object.entries(merged).map(([name, raw]) => {
     let property = isRecord(raw) ? raw : {};
@@ -159,25 +159,20 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
       property = { ...resolveLocalReference(document, ref, context), ...siblings };
     }
     const nested = summarizeSchema(property, document, context, depth + 1);
-    return {
-      name, ...(typeof property.type === "string" ? { type: property.type } : {}),
+    return { name, ...(typeof property.type === "string" ? { type: property.type } : {}),
       ...(typeof property.description === "string" ? { description: property.description } : {}),
       required: required.has(name),
       ...(Object.prototype.hasOwnProperty.call(property, "example") ? { example: property.example } : {}),
       ...(Array.isArray(property.enum) ? { enumValues: property.enum } : {}),
-      ...(nested?.properties.length ? { properties: nested.properties } : {})
-    };
+      ...(nested?.properties.length ? { properties: nested.properties } : {}) };
   });
-  return {
-    ...(typeof schemaValue.type === "string" ? { type: schemaValue.type } : {}),
+  return { ...(typeof schemaValue.type === "string" ? { type: schemaValue.type } : {}),
     ...(typeof schemaValue.format === "string" ? { format: schemaValue.format } : {}),
     ...(typeof schemaValue.description === "string" ? { description: schemaValue.description } : {}),
     requiredProperties: [...required], properties,
     ...(Object.prototype.hasOwnProperty.call(schemaValue, "example") ? { example: schemaValue.example } : {}),
-    ...(Array.isArray(schemaValue.enum) ? { enumValues: schemaValue.enum } : {})
-  };
-}
-function parseContent(value: unknown, document: unknown, context: string): Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }> {
+    ...(Array.isArray(schemaValue.enum) ? { enumValues: schemaValue.enum } : {}) };
+}function parseContent(value: unknown, document: unknown, context: string): Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }> {
   if (!isRecord(value)) return [];
   return Object.entries(value).map(([mediaType, rawMedia]) => {
     const media = isRecord(rawMedia) ? rawMedia : {};
@@ -287,22 +282,19 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
       }
       if (!isRecord(rawOperation.responses) || Object.keys(rawOperation.responses).length === 0) throw new Error(`Operation '${method.toUpperCase()} ${route}' must declare a non-empty 'responses' object.`);
       const responses = parseResponses(rawOperation.responses, document, `paths.${route}.${method}`);
-      operations.push({
-        path: route, method, parameters,
+      operations.push({ path: route, method, parameters,
         requestBody: parseRequestBody(rawOperation.requestBody, `paths.${route}.${method}`, document),
         responses, tags: Array.isArray(rawOperation.tags) ? rawOperation.tags.filter((tag): tag is string => typeof tag === "string") : [],
         deprecated: rawOperation.deprecated === true, responseStatuses: responses.map((response) => response.status),
         ...(typeof rawOperation.summary === "string" ? { summary: rawOperation.summary } : {}),
         ...(typeof rawOperation.description === "string" ? { description: rawOperation.description } : {}),
-        ...(typeof rawOperation.operationId === "string" ? { operationId: rawOperation.operationId } : {})
-      });
+        ...(typeof rawOperation.operationId === "string" ? { operationId: rawOperation.operationId } : {}) });
     }
   }
   const byPath = new Map<string, ApiOperation[]>();
   for (const operation of operations) { const current = byPath.get(operation.path) ?? []; current.push(operation); byPath.set(operation.path, current); }
   return { version: document.openapi, operations, byPath };
-}
-export async export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
+}export async export async function loadOpenApiIndex(filePath: string): Promise<OpenApiIndex> {
   const handle = await open(filePath, "r");
   try {
     const openedMetadata = await handle.stat();
