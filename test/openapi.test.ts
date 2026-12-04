@@ -119,7 +119,7 @@ describe("createOpenApiIndex", () => {
 
   it("rejects missing responses and duplicate parameters in one parameter list", () => {
     expect(() => createOpenApiIndex({ openapi: "3.1.2", paths: { "/items": { get: {} } } }))
-      .toThrow(/responses.*non-empty object/);
+      .toThrow(/non-empty 'responses' object/);
     expect(() => createOpenApiIndex({
       openapi: "3.1.2",
       paths: { "/items": { get: {
