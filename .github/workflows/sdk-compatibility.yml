@@ -1,6 +1,9 @@
 name: SDK compatibility
 
 on:
+  pull_request:
+    branches:
+      - principal
   workflow_dispatch:
     inputs:
       sdk-ref:
@@ -13,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sdk-compatibility-${{ github.workflow }}-${{ github.ref }}
+  group: sdk-compatibility-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
