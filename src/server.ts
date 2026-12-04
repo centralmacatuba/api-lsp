@@ -450,18 +450,47 @@ connection.onDefinition((params) => {
   };
 });
 
-connection.onReferences((params) => {
+connection.onReferences(async (params) => {
   const document = documents.get(params.textDocument.uri);
-  if (!document || !sdkIndex || !isTypeScriptDocument(document.uri, document.languageId)) return [];
+  if (!document || !sdkIndex || !isTypeScriptDocument(document.uri, document.languageId) || !workspaceRoot) return [];
   const expression = getSdkReferenceExpression(sdkIndex, document.getText(), document.offsetAt(params.position));
   if (!expression) return [];
-  return documents.all()
-    .filter((candidate) => isTypeScriptDocument(candidate.uri, candidate.languageId))
-    .flatMap((candidate) => findSdkReferenceOffsets(candidate.getText(), expression, sdkIndex).map((offset) => {
-      const start = candidate.positionAt(offset);
-      const end = candidate.positionAt(offset + expression.length);
-      return { uri: candidate.uri, range: { start, end } };
-    }));
+  const results: Array<{ uri: string; range: { start: { line: number; character: number }; end: { line: number; character: number } } }> = [];
+  const openDocuments = new Map(documents.all().map((item) => [item.uri, item]));
+  const ignored = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".turbo"]);
+  const root = path.resolve(workspaceRoot);
+  const scan = async (directory: string): Promise<void> => {
+    let entries;
+    try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const absolute = path.resolve(directory, entry.name);
+      if (absolute !== root && !absolute.startsWith(root + path.sep)) continue;
+      if (entry.isDirectory()) {
+        if (!ignored.has(entry.name) && !entry.name.startsWith(".")) await scan(absolute);
+        continue;
+      }
+      if (!entry.isFile() || !/\.(?:ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(entry.name)) continue;
+      const uri = pathToFileURL(absolute).toString();
+      const openDocument = openDocuments.get(uri);
+      let sourceText: string;
+      try { sourceText = openDocument ? openDocument.getText() : await readFile(absolute, "utf8"); } catch { continue; }
+      if (sourceText.length > 2 * 1024 * 1024) continue;
+      for (const offset of findSdkReferenceOffsets(sourceText, expression, sdkIndex)) {
+        const before = sourceText.slice(0, offset).split(/\r?\n/);
+        const after = sourceText.slice(0, offset + expression.length).split(/\r?\n/);
+        results.push({
+          uri,
+          range: {
+            start: { line: before.length - 1, character: before[before.length - 1]!.length },
+            end: { line: after.length - 1, character: after[after.length - 1]!.length }
+          }
+        });
+      }
+    }
+  };
+  await scan(root);
+  return results;
 });
 
 connection.onCodeAction((params) => {
