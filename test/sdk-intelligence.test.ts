@@ -177,6 +177,33 @@ unrelated.resources.avisos.verificar();
     expect(getSdkCompletions(index!, source, source.length)).toEqual([]);
   });
 
+  it("follows public type re-exports and ignores symlinked declarations outside the SDK", async () => {
+    const workspace = await createWorkspace();
+    const external = await createWorkspace();
+    const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
+    await mkdir(path.join(packageRoot, "dist"), { recursive: true });
+    await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
+      name: "@centralmacatuba/api",
+      exports: { ".": { types: "./dist/public.d.ts", import: "./dist/index.js" } }
+    }));
+    await writeFile(path.join(packageRoot, "dist", "public.d.ts"), 'export { CentralMacatubaSDK } from "./sdk.js";');
+    await writeFile(path.join(packageRoot, "dist", "sdk.d.ts"), `
+      export declare class CentralMacatubaSDK {
+        readonly secret: Secret;
+      }
+      import type { Secret } from "./linked.js";
+    `);
+    const outsideTypes = path.join(external, "secret.d.ts");
+    await writeFile(outsideTypes, "export interface Secret { externalSecretField: string }");
+    await symlink(outsideTypes, path.join(packageRoot, "dist", "linked.d.ts"));
+
+    const index = await loadSdkTypeIndex(workspace);
+    expect(index).toBeDefined();
+    const secret = index!.members.find((member) => member.name === "secret");
+    expect(secret).toBeDefined();
+    expect(secret!.members.map((member) => member.name)).not.toContain("externalSecretField");
+  });
+
   it("rejects SDK declaration files that escape the installed package through symlinks", async () => {
     const workspace = await createWorkspace();
     const external = await createWorkspace();
