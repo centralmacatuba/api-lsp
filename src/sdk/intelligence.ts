@@ -125,34 +125,28 @@ function getSdkVariableAliases(ts: typeof import("typescript"), source: TypeScri
 }
 
 function isSdkInstanceVariable(
-  ts: typeof import("typescript"),
-  source: TypeScript.SourceFile,
-  variableName: string,
-  aliases: Set<string>
+  ts: typeof import("typescript"), source: TypeScript.SourceFile, variableName: string,
+  aliases: Set<string>, useOffset: number
 ): boolean {
-  let found = false;
+  const candidates: Array<{ declaration: TypeScript.VariableDeclaration | TypeScript.ParameterDeclaration; scopeSize: number; start: number }> = [];
   const visit = (node: TypeScript.Node): void => {
-    if (found) return;
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === variableName) {
-      const initializer = node.initializer;
-      if (initializer && ts.isNewExpression(initializer) && ts.isIdentifier(initializer.expression) &&
-          aliases.has(initializer.expression.text)) {
-        found = true;
-        return;
-      }
-      const annotation = node.type;
-      if (annotation && ts.isTypeReferenceNode(annotation) && ts.isIdentifier(annotation.typeName) &&
-          aliases.has(annotation.typeName.text)) {
-        found = true;
-        return;
-      }
+    if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name) && node.name.text === variableName) {
+      let scope: TypeScript.Node = node.parent;
+      while (scope.parent && !ts.isSourceFile(scope) && !ts.isBlock(scope) && !ts.isFunctionLike(scope) && !ts.isCatchClause(scope)) scope = scope.parent;
+      const start = scope.getStart(source), end = scope.getEnd();
+      if (useOffset >= start && useOffset <= end) candidates.push({ declaration: node, scopeSize: end - start, start: node.getStart(source) });
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return found;
+  candidates.sort((a, b) => a.scopeSize - b.scopeSize || b.start - a.start);
+  const declaration = candidates[0]?.declaration;
+  if (!declaration) return false;
+  const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
+  if (initializer && ts.isNewExpression(initializer) && ts.isIdentifier(initializer.expression) && aliases.has(initializer.expression.text)) return true;
+  const annotation = declaration.type;
+  return Boolean(annotation && ts.isTypeReferenceNode(annotation) && ts.isIdentifier(annotation.typeName) && aliases.has(annotation.typeName.text));
 }
-
 function resolveMemberPath(members: SdkMember[], segments: string[], allowPartial = false): SdkMember[] | SdkMember | undefined {
   let current: SdkMember | undefined;
   let currentMembers = members;
@@ -185,7 +179,7 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number)
     text.includes("<") ? index.typescript.ScriptKind.TSX : index.typescript.ScriptKind.TS
   );
   const aliases = getSdkVariableAliases(index.typescript, source);
-  if (!aliases.size || !isSdkInstanceVariable(index.typescript, source, root, aliases)) return undefined;
+  if (!aliases.size || !isSdkInstanceVariable(index.typescript, source, root, aliases, match.index)) return undefined;
 
   if (trailingDot) {
     const members = resolveMemberPath(index.members, segments);
@@ -243,9 +237,10 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
     types?: unknown;
     typings?: unknown;
   };
-  const typeEntry = typeof manifest.types === "string"
-    ? manifest.types
-    : typeof manifest.typings === "string" ? manifest.typings : undefined;
+  const exportRoot = isRecord(manifest.exports) ? manifest.exports["."] : undefined;
+  const exportedTypes = isRecord(exportRoot) && typeof exportRoot.types === "string" ? exportRoot.types : undefined;
+  const typeEntry = typeof manifest.types === "string" ? manifest.types
+    : typeof manifest.typings === "string" ? manifest.typings : exportedTypes;
   if (!typeEntry) return undefined;
 
   const declarationPath = await realpath(path.resolve(packageRoot, typeEntry));
@@ -339,7 +334,7 @@ function getSdkMemberPath(
   }
   if (!ts.isIdentifier(root)) return undefined;
   const aliases = getSdkVariableAliases(ts, source);
-  if (!aliases.size || !isSdkInstanceVariable(ts, source, root.text, aliases)) return undefined;
+  if (!aliases.size || !isSdkInstanceVariable(ts, source, root.text, aliases, root.getStart(source))) return undefined;
   return segments.join(".");
 }
 
@@ -359,7 +354,7 @@ export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, off
 export function findSdkReferenceOffsets(text: string, expression: string, index?: SdkTypeIndex): number[] {
   if (!index) return [];
   const ts = index.typescript;
-  const isTsx = /\.tsx?$/i.test(text.slice(0, 0)) || /<\w[\w.-]*(?:\s|>)/.test(text);
+  const isTsx = /<\w[\w.-]*(?:\s|>)/.test(text);
   const source = ts.createSourceFile("workspace-references" + (isTsx ? ".tsx" : ".ts"), text, ts.ScriptTarget.Latest, true, isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const offsets: number[] = [];
   const visit = (node: TypeScript.Node): void => {
