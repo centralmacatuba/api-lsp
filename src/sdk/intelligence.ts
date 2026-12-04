@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -267,9 +268,15 @@ export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIn
     strict: true, skipLibCheck: true, noEmit: true
   };
   const host = ts.createCompilerHost(compilerOptions);
-  const defaultLibRoot = path.dirname(ts.getDefaultLibFilePath(compilerOptions));
-  const allowed = (fileName: string) => isInside(packageRoot, path.resolve(fileName)) ||
-    isInside(defaultLibRoot, path.resolve(fileName));
+  const defaultLibRoot = realpathSync(path.dirname(ts.getDefaultLibFilePath(compilerOptions)));
+  const allowed = (fileName: string): boolean => {
+    try {
+      const canonical = realpathSync(fileName);
+      return isInside(packageRoot, canonical) || isInside(defaultLibRoot, canonical);
+    } catch {
+      return false;
+    }
+  };
   const originalFileExists = host.fileExists.bind(host);
   const originalReadFile = host.readFile.bind(host);
   host.fileExists = (fileName) => allowed(fileName) && originalFileExists(fileName);
