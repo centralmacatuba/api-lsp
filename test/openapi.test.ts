@@ -203,7 +203,11 @@ Accept: application/json
             responses: {
               "200": {
                 description: "OK",
-                content: { "application/json": { schema: { type: "object", properties: { id: { type: "string" } } } }
+                content: {
+                  "application/json": {
+                    schema: { type: "object", properties: { id: { type: "string" } } }
+                  }
+                }
               }
             }
           }
