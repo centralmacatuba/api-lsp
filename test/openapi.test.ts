@@ -36,7 +36,7 @@ describe("createOpenApiIndex", () => {
             deprecated: true,
             responses: { "200": { description: "OK" }, "404": { description: "Not found" } }
           },
-          head: { description: "Health check" }
+          head: { description: "Health check", responses: { "200": { description: "OK" } } }
         }
       }
     });
@@ -100,7 +100,7 @@ describe("createOpenApiIndex", () => {
       paths: {
         "/api/items/{itemId}": {
           parameters: [{ $ref: "#/components/parameters/ItemId" }],
-          get: {}
+          get: { responses: { "200": { description: "OK" } } }
         }
       }
     });
@@ -117,6 +117,83 @@ describe("createOpenApiIndex", () => {
     })).toThrow(/External component reference/);
   });
 
+  it("rejects missing responses and duplicate parameters in one parameter list", () => {
+    expect(() => createOpenApiIndex({ openapi: "3.1.2", paths: { "/items": { get: {} } } }))
+      .toThrow(/responses.*non-empty object/);
+    expect(() => createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: { "/items": { get: {
+        parameters: [
+          { name: "limit", in: "query" },
+          { name: "limit", in: "query" }
+        ],
+        responses: { "200": { description: "OK" } }
+      } } }
+    })).toThrow(/duplicate parameter/);
+  });
+
+  it("resolves encoded local references and referenced path items", () => {
+    const index = createOpenApiIndex({
+      openapi: "3.1.2",
+      components: {
+        pathItems: {
+          "items list": {
+            get: { responses: { "200": { description: "OK" } } }
+          }
+        },
+        parameters: {
+          "client id": { name: "X-CM-Client-Id", in: "header", required: true }
+        }
+      },
+      paths: {
+        "/items": { $ref: "#/components/pathItems/items%20list" },
+        "/secure": {
+          get: {
+            parameters: [{ $ref: "#/components/parameters/client%20id" }],
+            responses: { "200": { description: "OK" } }
+          }
+        }
+      }
+    });
+    expect(findOperation(index, "get", "/items")).toBeDefined();
+    expect(findOperation(index, "get", "/secure")?.parameters[0]?.name).toBe("X-CM-Client-Id");
+  });
+
+  it("includes referenced examples, nested fields and allOf properties in schema summaries", () => {
+    const index = createOpenApiIndex({
+      openapi: "3.1.2",
+      components: {
+        examples: { ItemExample: { value: { profile: { name: "Ana" } } } },
+        schemas: {
+          Profile: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
+          Item: { allOf: [
+            { type: "object", required: ["id"], properties: { id: { type: "string" } } },
+            { type: "object", properties: { profile: { $ref: "#/components/schemas/Profile" } } }
+          ] }
+        }
+      },
+      paths: {
+        "/items": {
+          get: {
+            responses: { "200": {
+              description: "OK",
+              content: { "application/json": {
+                schema: { $ref: "#/components/schemas/Item" },
+                examples: { sample: { $ref: "#/components/examples/ItemExample" } }
+              } }
+            } }
+          }
+        }
+      }
+    });
+    const content = findOperation(index, "get", "/items")!.responses[0]!.content[0]!;
+    expect(content.example).toEqual({ profile: { name: "Ana" } });
+    expect(content.schema?.properties).toMatchObject([
+      { name: "id", required: true },
+      { name: "profile", properties: [{ name: "name", required: true }] }
+    ]);
+  });
+
   it("rejects malformed parameter definitions", () => {
     expect(() => createOpenApiIndex({
       openapi: "3.1.2",
@@ -129,7 +206,7 @@ describe("loadOpenApiIndex", () => {
   it("loads YAML contracts and rejects files above the size limit", async () => {
     const workspace = await createWorkspace();
     const yamlPath = path.join(workspace, "openapi.yaml");
-    await writeFile(yamlPath, "openapi: 3.1.2\npaths:\n  /health:\n    get:\n      summary: Health\n");
+    await writeFile(yamlPath, "openapi: 3.1.2\npaths:\n  /health:\n    get:\n      summary: Health\n      responses:\n        \"200\":\n          description: OK\n");
     await expect(loadOpenApiIndex(yamlPath)).resolves.toMatchObject({
       version: "3.1.2",
       operations: [{ path: "/health", method: "get", summary: "Health" }]
