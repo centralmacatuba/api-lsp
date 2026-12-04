@@ -33,7 +33,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - LSP: `vscode-languageserver`.
 - Modelo de documentos: `vscode-languageserver-textdocument`.
 - Parser YAML/JSON: `yaml`.
-- Análise de declarações públicas TypeScript: TypeScript Compiler API, quando integrada.
+- Análise de declarações públicas TypeScript: TypeScript Compiler API.
 - Testes: Vitest.
 - Build: tsup.
 - CI com SHAs completos de Actions, permissões mínimas e sem credenciais de publicação.
@@ -115,7 +115,8 @@ A extensão para VS Code e a integração com APM/marketplace estão explicitame
 
 - CI: matriz Node.js 22/24, typecheck, testes, build e verificação do pacote npm.
 - Dependabot: atualizações semanais de dependências npm e GitHub Actions.
-- Sync pnpm lockfile: workflow manual, executado em branch de trabalho, com instalação congelada, auditoria, testes, build e commit apenas quando houver alteração no lockfile.
+- Sync pnpm lockfile: workflow manual, executado em branch de trabalho, com instalação congelada, auditoria, testes, build, integração LSP e commit apenas quando houver alteração no lockfile.
+- Compatibilidade SDK: workflow automático em pull requests para `principal` e também executável manualmente com `workflow_dispatch`.
 - Actions fixadas em SHAs completos e permissões mínimas.
 - Não publicar automaticamente o pacote nem fazer commits na branch principal.
 
@@ -135,4 +136,4 @@ A base OpenAPI/HTTP inclui validação estrutural, limite de tamanho, proteção
 
 Os testes foram ampliados para cobrir variáveis HTTP, headers, parâmetros de rota, schemas, referências locais e recarga automática do contrato. A execução CI #90 passou em Node.js 22 e 24, incluindo instalação com lockfile congelado, pnpm audit, typecheck, testes unitários, build, integração LSP por stdio, empacotamento e instalação do tarball em um workspace consumidor isolado. A execução SDK compatibility #6 também passou: compilou e testou a SDK pública, verificou o conteúdo do pacote, instalou a SDK em um consumidor isolado e confirmou que o LSP carrega o contrato OpenAPI distribuído pelo pacote. O preview de PR com pkg.pr.new também passou na execução Release #6. Permanecem adiadas a extensão VS Code e a integração com APM/marketplace.
 
-A criação do PR está autorizada. Publicação de uma versão estável e merge continuam condicionados à revisão e aprovação explícitas.
+O PR #1 foi aberto após sincronização com `principal` e validação dos workflows. A publicação de uma versão estável e o merge continuam condicionados à revisão e aprovação explícitas.
