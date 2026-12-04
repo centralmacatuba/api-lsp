@@ -11,14 +11,15 @@ const index = createOpenApiIndex({
         parameters: [
           { name: "cidade", in: "query", required: true, description: "Nome da cidade", schema: { type: "string" } },
           { name: "uf", in: "query", schema: { type: "string", enum: ["SP", "PR"] } }
-        ]
+        ],
+        responses: { "200": { description: "OK" } }
       }
     },
-    "/api/jornal/pesquisar": { get: { summary: "Pesquisa o jornal" } },
+    "/api/jornal/pesquisar": { get: { summary: "Pesquisa o jornal", responses: { "200": { description: "OK" } } } },
     "/api/avisos/{avisoId}": {
       parameters: [{ name: "avisoId", in: "path", required: true, schema: { type: "string" } }],
-      get: { summary: "Consulta um aviso" },
-      delete: { summary: "Remove um aviso" }
+      get: { summary: "Consulta um aviso", responses: { "200": { description: "OK" } } },
+      delete: { summary: "Remove um aviso", responses: { "204": { description: "No Content" } } }
     }
   }
 });
@@ -50,6 +51,23 @@ describe("HTTP request helpers", () => {
       .toBe("/api/tempo/verificar");
     expect(findOperation(index, "GET", "https://api.example.test/api/tempo/verificar?x=1")?.summary)
       .toBe("Consulta o tempo");
+  });
+
+  it("ignores ordinary body lines that are not HTTP methods", () => {
+    const requests = parseRequestLines("POST /items\n\nname is required\nthis is plain text");
+    expect(requests).toHaveLength(1);
+    expect(getRequestAtPosition("POST /items\n\nname is required", { line: 2, character: 4 })).toBeUndefined();
+  });
+
+  it("recognizes method-token positions for completion", () => {
+    expect(getRequestAtPosition("GET /items", { line: 0, character: 1 })?.method).toBe("get");
+  });
+
+  it("normalizes absolute URL prefixes and percent-decodes used query keys", () => {
+    expect(completePaths(index, "https://api.example.test/api/te").map((item) => item.path))
+      .toEqual(["/api/tempo/verificar"]);
+    expect(completeQueryParameters(index, "GET", "/api/tempo/verificar?%63idade=Macatuba&").map((item) => item.name))
+      .toEqual(["uf"]);
   });
 
   it("completes declared query parameters and omits parameters already present", () => {
