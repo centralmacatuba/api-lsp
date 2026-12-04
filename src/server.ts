@@ -380,8 +380,8 @@ connection.onHover((params) => {
       operation.tags.length ? `Tags: ${operation.tags.join(", ")}` : undefined,
       operation.deprecated ? "**Operação depreciada**" : undefined,
       operation.responseStatuses.length ? `Respostas documentadas: ${operation.responseStatuses.join(", ")}` : undefined,
-      operation.requestBody ? `**Corpo da requisição** (${operation.requestBody.required ? "obrigatório" : "opcional"})${operation.requestBody.content.map((item) => `\n\n${item.mediaType}\n\n${formatSchema(item.schema)}`).join("")}` : undefined,
-      operation.responses.map((response) => `**Resposta ${response.status}**${response.content.map((item) => `\n\n${item.mediaType}\n\n${formatSchema(item.schema)}`).join("")}`).join("\n\n")
+      operation.requestBody ? `**Corpo da requisição** (${operation.requestBody.required ? "obrigatório" : "opcional"})${operation.requestBody.description ? `\n\n${operation.requestBody.description}` : ""}${operation.requestBody.content.map((item) => `\n\n${item.mediaType}\n\n${formatSchema(item.schema)}${item.example !== undefined ? `\n\nExemplo: ${JSON.stringify(item.example)}` : ""}`).join("")}` : undefined,
+      operation.responses.map((response) => `**Resposta ${response.status}**${response.description ? `: ${response.description}` : ""}${response.content.map((item) => `\n\n${item.mediaType}\n\n${formatSchema(item.schema)}${item.example !== undefined ? `\n\nExemplo: ${JSON.stringify(item.example)}` : ""}`).join("")}`).join("\n\n")
     ].filter(Boolean).join("\n\n");
     return { contents: { kind: MarkupKind.Markdown, value: content } };
   }
