@@ -92,7 +92,14 @@ describe("LSP stdio integration", () => {
         "/items": {
           get: {
             summary: "Lista itens",
-            parameters: [{ name: "limit", in: "query", required: true, schema: { type: "integer" } }],
+            parameters: [
+              { name: "limit", in: "query", required: true, schema: { type: "integer" } },
+              { name: "X-CM-Client-Id", in: "header", required: true, schema: { type: "string" } }
+            ],
+            requestBody: {
+              required: true,
+              content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" } } } }
+            },
             responses: { "200": { description: "OK" } }
           }
         }
@@ -143,6 +150,8 @@ describe("LSP stdio integration", () => {
       const diagnostics = (diagnosticsMessage.params as { diagnostics: Array<{ message: string }> }).diagnostics;
       expect(diagnostics.some((item) => item.message.includes("não existe"))).toBe(true);
       expect(diagnostics.some((item) => item.message.includes("parâmetro de query obrigatório 'limit'"))).toBe(true);
+      expect(diagnostics.some((item) => item.message.includes("header obrigatório 'X-CM-Client-Id'"))).toBe(true);
+      expect(diagnostics.some((item) => item.message.includes("corpo da requisição é obrigatório"))).toBe(true);
 
       send(child, {
         id: 2,
