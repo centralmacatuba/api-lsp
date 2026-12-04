@@ -48,6 +48,14 @@ pnpm test:integration
 
 A implementação é estática: não realiza chamadas a APIs em execução, não exige credenciais e não executa código dos pacotes analisados.
 
+## APM e Agent Marketplace
+
+O repositório inclui um manifesto APM e uma skill instalável em `.apm/skills/centralmacatuba-api-lsp/`. O pacote declara o servidor LSP por STDIO e associa arquivos `.http`, `.rest`, TypeScript e JavaScript aos identificadores de linguagem correspondentes.
+
+Instale pelo catálogo `centralmacatuba/agent-marketplace` como `centralmacatuba-api-lsp`. A configuração usa `npx` para iniciar `@centralmacatuba/api-lsp@0.1.0`, portanto essa versão npm precisa estar publicada. O APM escreve a configuração do cliente; não publica nem instala o binário por conta própria. O Node.js 22 ou superior é necessário.
+
+A integração APM não inclui a extensão VS Code, que permanece fora do escopo desta etapa.
+
 ## Contrato OpenAPI
 
 ### Fonte padrão: SDK pública
