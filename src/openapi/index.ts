@@ -174,11 +174,14 @@ function parseContent(value: unknown, document: unknown, context: string): Array
   return Object.entries(value).map(([mediaType, rawMedia]) => {
     const media = isRecord(rawMedia) ? rawMedia : {};
     const schema = summarizeSchema(media.schema, document, context);
+    const exampleEntry = isRecord(media.examples)
+      ? Object.values(media.examples).find((item): item is Record<string, unknown> =>
+          isRecord(item) && Object.prototype.hasOwnProperty.call(item, "value")
+        )
+      : undefined;
     const example = Object.prototype.hasOwnProperty.call(media, "example")
       ? media.example
-      : isRecord(media.examples)
-        ? Object.values(media.examples).find((item) => isRecord(item) && Object.prototype.hasOwnProperty.call(item, "value"))?.value
-        : undefined;
+      : exampleEntry?.value;
     return {
       mediaType,
       ...(schema ? { schema } : {}),
