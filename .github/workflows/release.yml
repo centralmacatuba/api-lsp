@@ -1,0 +1,186 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - principal
+  pull_request:
+    branches:
+      - principal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.repository }}-principal
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Publish PR preview
+    if: github.event_name == 'pull_request' && github.repository == 'centralmacatuba/api-lsp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12.12.1
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build package
+        run: pnpm build
+
+      - name: Publish preview with pkg.pr.new
+        run: pnpm exec pkg-pr-new publish --previewVersion --commentWithSha --packageManager=pnpm
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/principal' && github.repository == 'centralmacatuba/api-lsp' && vars.NPM_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12.12.1
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Verify npm version for Trusted Publishing
+        run: |
+          set -euo pipefail
+          node --version
+          npm --version
+          node -e "const [major, minor] = process.versions.node.split('.').map(Number); if (major < 22 || (major === 22 && minor < 14)) process.exit(1)"
+          npm --version | awk -F. '{ if ($1 < 11 || ($1 == 11 && $2 < 5) || ($1 == 11 && $2 == 5 && $3 < 1)) exit 1 }'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit dependencies
+        run: pnpm audit --audit-level=low
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: LSP stdio integration
+        run: pnpm test:integration
+
+      - name: Verify package contents
+        run: pnpm pack --dry-run
+
+      - name: Create version PR or publish release
+        id: changesets
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          version: pnpm dlx @changesets/cli@2.31.1 version
+          publish: pnpm dlx @changesets/cli@2.31.1 publish
+          commit: "chore: update package versions"
+          title: "chore: update package versions"
+          createGithubReleases: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Reconcile GitHub Packages against the exact npm version. Reusing the
+      # npm tarball makes retries safe after a partial publication.
+      - name: Publish or reconcile GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PACKAGE_NAME="$(node -p "require('./package.json').name")"
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          NPM_REGISTRY="https://registry.npmjs.org/"
+          GITHUB_REGISTRY="https://npm.pkg.github.com"
+
+          # Return 0 when the version exists, 1 only for a genuine 404,
+          # and 2 for registry/network/authentication failures.
+          registry_has_version() {
+            local registry="$1"
+            local error_file
+            error_file="$(mktemp)"
+
+            if npm view "${PACKAGE_NAME}@${PACKAGE_VERSION}" version --registry="$registry" >/dev/null 2>"$error_file"; then
+              rm -f "$error_file"
+              return 0
+            fi
+
+            if grep -Eqi 'E404|404 Not Found|No match found' "$error_file"; then
+              rm -f "$error_file"
+              return 1
+            fi
+
+            cat "$error_file" >&2
+            rm -f "$error_file"
+            return 2
+          }
+
+          if registry_has_version "$NPM_REGISTRY"; then
+            echo "${PACKAGE_NAME}@${PACKAGE_VERSION} is available on npm."
+          else
+            result=$?
+            if [[ "$result" -eq 1 ]]; then
+              echo "::notice::${PACKAGE_NAME}@${PACKAGE_VERSION} is not available on npm yet; skipping GitHub Packages."
+              exit 0
+            fi
+            echo "::error::Could not verify ${PACKAGE_NAME}@${PACKAGE_VERSION} on npm."
+            exit "$result"
+          fi
+
+          npm config set //npm.pkg.github.com/:_authToken "$NODE_AUTH_TOKEN" --location=user
+
+          if registry_has_version "$GITHUB_REGISTRY"; then
+            echo "${PACKAGE_NAME}@${PACKAGE_VERSION} already exists on GitHub Packages."
+            exit 0
+          else
+            result=$?
+            if [[ "$result" -ne 1 ]]; then
+              echo "::error::Could not verify ${PACKAGE_NAME}@${PACKAGE_VERSION} on GitHub Packages."
+              exit "$result"
+            fi
+          fi
+
+          # Download the exact artifact already published to npm; do not
+          # rebuild it, since a retry may execute against a later commit.
+          PACK_JSON="$(npm pack "${PACKAGE_NAME}@${PACKAGE_VERSION}" --registry="$NPM_REGISTRY" --pack-destination "$RUNNER_TEMP" --json)"
+          TARBALL="$(node -e 'const pack = JSON.parse(process.argv[1]); if (pack.length !== 1 || !pack[0].filename) process.exit(1); process.stdout.write(pack[0].filename)' "$PACK_JSON")"
+
+          npm publish "$RUNNER_TEMP/$TARBALL" --registry="$GITHUB_REGISTRY"
