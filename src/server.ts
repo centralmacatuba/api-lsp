@@ -71,7 +71,7 @@ function watchContractFile(filePath: string | undefined): void {
     });
     contractWatcher = watcher;
     watcher.on("error", (error) => {
-      connection.console.warn(`Unable to watch OpenAPI contract: ${error.message}`);
+      if (!shuttingDown) connection.console.warn(`Unable to watch OpenAPI contract: ${error.message}`);
       if (contractWatcher === watcher) {
         contractWatcher = undefined;
         watcher.close();
@@ -133,9 +133,9 @@ async function loadConfiguredContract(): Promise<void> {
   } else {
     try {
       nextSdkIndex = await loadSdkTypeIndex(workspaceRoot);
-      if (nextSdkIndex) connection.console.info("Loaded public @centralmacatuba/api TypeScript declarations for SDK completions.");
+      if (nextSdkIndex && !shuttingDown && generation === loadGeneration) connection.console.info("Loaded public @centralmacatuba/api TypeScript declarations for SDK completions.");
     } catch (error) {
-      connection.console.warn(`Unable to inspect public SDK declarations: ${error instanceof Error ? error.message : String(error)}`);
+      if (!shuttingDown && generation === loadGeneration) connection.console.warn(`Unable to inspect public SDK declarations: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (shuttingDown || generation !== loadGeneration) return;
     try {
@@ -145,10 +145,10 @@ async function loadConfiguredContract(): Promise<void> {
       if (!contractPath) throw new Error("The public @centralmacatuba/api SDK with openapi/openapi.json was not found. Install/update the SDK or set centralMacatuba.apiLsp.openapiPath to a local contract.");
       nextContractPath = contractPath;
       nextApiIndex = await loadOpenApiIndex(contractPath);
-      connection.console.info(`Loaded Central Macatuba OpenAPI ${nextApiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`);
+      if (!shuttingDown && generation === loadGeneration) connection.console.info(`Loaded Central Macatuba OpenAPI ${nextApiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`);
     } catch (error) {
       nextLoadError = error instanceof Error ? error.message : String(error);
-      connection.console.warn(`Unable to load the Central Macatuba OpenAPI contract: ${nextLoadError}`);
+      if (!shuttingDown && generation === loadGeneration) connection.console.warn(`Unable to load the Central Macatuba OpenAPI contract: ${nextLoadError}`);
     }
   }
   if (shuttingDown || generation !== loadGeneration) return;
