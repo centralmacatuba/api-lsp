@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
-import { watch, type FSWatcher } from "node:fs";
-import { basename, dirname } from "node:path";
+import { watch, existsSync, type FSWatcher } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import path, { basename, dirname } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   createConnection,
   TextDocuments,
@@ -43,30 +45,42 @@ let sdkIndex: SdkTypeIndex | undefined;
 let loadError: string | undefined;
 let contractWatcher: FSWatcher | undefined;
 let reloadTimer: NodeJS.Timeout | undefined;
+let loadGeneration = 0;
+let shuttingDown = false;
 
 function watchContractFile(filePath: string | undefined): void {
-  contractWatcher?.close();
+  const previous = contractWatcher;
   contractWatcher = undefined;
-  if (!filePath) return;
+  previous?.close();
+  if (!filePath || shuttingDown) return;
+  let watchedDirectory = dirname(filePath);
+  while (!existsSync(watchedDirectory)) {
+    const parent = dirname(watchedDirectory);
+    if (parent === watchedDirectory) return;
+    watchedDirectory = parent;
+  }
   try {
-    contractWatcher = watch(dirname(filePath), { persistent: false }, (_event, filename) => {
-      if (filename !== null && filename.toString() !== basename(filePath)) return;
+    const watcher = watch(watchedDirectory, { persistent: false }, (_event, filename) => {
+      if (shuttingDown) return;
+      // The nearest existing ancestor is watched when the configured directory
+      // does not exist yet, so creating missing directories also triggers reload.
+      if (watchedDirectory === dirname(filePath) && filename !== null &&
+          filename.toString() !== basename(filePath)) return;
       if (reloadTimer) clearTimeout(reloadTimer);
-      reloadTimer = setTimeout(() => {
-        reloadTimer = undefined;
-        void loadConfiguredContract();
-      }, 180);
+      reloadTimer = setTimeout(() => { reloadTimer = undefined; void loadConfiguredContract(); }, 180);
     });
-    contractWatcher.on("error", (error) => {
+    contractWatcher = watcher;
+    watcher.on("error", (error) => {
       connection.console.warn(`Unable to watch OpenAPI contract: ${error.message}`);
-      contractWatcher?.close();
-      contractWatcher = undefined;
+      if (contractWatcher === watcher) {
+        contractWatcher = undefined;
+        watcher.close();
+      }
     });
   } catch (error) {
     connection.console.warn(`Unable to watch OpenAPI contract: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
-
 function formatSchema(schema: ApiSchemaSummary | undefined): string {
   if (!schema) return "";
   const fields = schema.properties.map((property) =>
@@ -104,53 +118,44 @@ function isHttpDocument(uri: string, languageId: string): boolean {
 }
 
 async function loadConfiguredContract(): Promise<void> {
-  apiIndex = undefined;
-  sdkIndex = undefined;
-  loadError = undefined;
+  const generation = ++loadGeneration;
+  let nextApiIndex: OpenApiIndex | undefined;
+  let nextSdkIndex: SdkTypeIndex | undefined;
+  let nextLoadError: string | undefined;
   let nextContractPath: string | undefined;
+  if (shuttingDown) return;
 
   if (!workspaceRoot) {
-    loadError = "No file-based workspace is available. Open a local workspace or configure centralMacatuba.apiLsp.openapiPath.";
+    nextLoadError = "No file-based workspace is available. Open a local workspace or configure centralMacatuba.apiLsp.openapiPath.";
   } else {
     try {
-      sdkIndex = await loadSdkTypeIndex(workspaceRoot);
-      if (sdkIndex) {
-        connection.console.info("Loaded public @centralmacatuba/api TypeScript declarations for SDK completions.");
-      }
+      nextSdkIndex = await loadSdkTypeIndex(workspaceRoot);
+      if (nextSdkIndex) connection.console.info("Loaded public @centralmacatuba/api TypeScript declarations for SDK completions.");
     } catch (error) {
       connection.console.warn(`Unable to inspect public SDK declarations: ${error instanceof Error ? error.message : String(error)}`);
     }
-
+    if (shuttingDown || generation !== loadGeneration) return;
     try {
-      // An explicit workspace path overrides the SDK-bundled public contract.
-      // The SDK package is the default source; no private repository is consulted.
       const contractPath = openapiPath
         ? await resolveWorkspaceFile(workspaceRoot, openapiPath)
         : await resolveInstalledSdkOpenApiPath(workspaceRoot);
-
-      if (!contractPath) {
-        throw new Error(
-          "The public @centralmacatuba/api SDK with openapi/openapi.json was not found. Install/update the SDK or set centralMacatuba.apiLsp.openapiPath to a local contract."
-        );
-      }
-
+      if (!contractPath) throw new Error("The public @centralmacatuba/api SDK with openapi/openapi.json was not found. Install/update the SDK or set centralMacatuba.apiLsp.openapiPath to a local contract.");
       nextContractPath = contractPath;
-      apiIndex = await loadOpenApiIndex(contractPath);
-      connection.console.info(
-        `Loaded Central Macatuba OpenAPI ${apiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`
-      );
+      nextApiIndex = await loadOpenApiIndex(contractPath);
+      connection.console.info(`Loaded Central Macatuba OpenAPI ${nextApiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`);
     } catch (error) {
-      loadError = error instanceof Error ? error.message : String(error);
-      connection.console.warn(`Unable to load the Central Macatuba OpenAPI contract: ${loadError}`);
+      nextLoadError = error instanceof Error ? error.message : String(error);
+      connection.console.warn(`Unable to load the Central Macatuba OpenAPI contract: ${nextLoadError}`);
     }
   }
-
+  if (shuttingDown || generation !== loadGeneration) return;
+  apiIndex = nextApiIndex;
+  sdkIndex = nextSdkIndex;
+  loadError = nextLoadError;
   watchContractFile(nextContractPath);
-  for (const document of documents.all()) {
-    if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
-  }
+  if (shuttingDown) return;
+  for (const document of documents.all()) if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
 }
-
 function validateDocument(document: TextDocument): void {
   if (!isHttpDocument(document.uri, document.languageId)) return;
   const diagnostics: Diagnostic[] = [];
@@ -287,9 +292,7 @@ connection.onInitialized(async () => {
 connection.onDidChangeConfiguration(async (change) => {
   const settings = change.settings as { centralMacatuba?: { apiLsp?: ServerSettings } };
   const apiSettings = settings.centralMacatuba?.apiLsp;
-  if (apiSettings && Object.prototype.hasOwnProperty.call(apiSettings, "openapiPath")) {
-    openapiPath = apiSettings.openapiPath;
-  }
+  openapiPath = apiSettings?.openapiPath;
   await loadConfiguredContract();
 });
 
@@ -297,6 +300,8 @@ documents.onDidOpen(({ document }) => validateDocument(document));
 documents.onDidChangeContent(({ document }) => validateDocument(document));
 documents.onDidClose(({ document }) => connection.sendDiagnostics({ uri: document.uri, diagnostics: [] }));
 connection.onShutdown(() => {
+  shuttingDown = true;
+  loadGeneration += 1;
   if (reloadTimer) clearTimeout(reloadTimer);
   contractWatcher?.close();
   contractWatcher = undefined;
@@ -319,13 +324,30 @@ connection.onCompletion((params) => {
   }
   if (!apiIndex || !isHttpDocument(document.uri, document.languageId)) return [];
   const request = getRequestAtPosition(document.getText(), params.position);
-  if (!request) return [];
+  if (!request) {
+    const line = document.getText().split(/\r?\n/)[params.position.line] ?? "";
+    const partialMethod = /^\s*([A-Za-z]*)\s+\S*/.exec(line);
+    if (partialMethod && params.position.character <= partialMethod[0].length - (line.trimStart().split(/\s+/, 1)[0]?.length ?? 0)) {
+      return ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"]
+        .filter((method) => method.startsWith(partialMethod[1]!.toUpperCase()))
+        .map((method) => ({ label: method, kind: CompletionItemKind.Keyword, insertText: method }));
+    }
+    return [];
+  }
+  if (params.position.line === request.line && params.position.character < request.targetStart) {
+    const line = document.getText().split(/\r?\n/)[request.line] ?? "";
+    const methodPrefix = line.trim().split(/\s+/, 1)[0] ?? "";
+    return ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"]
+      .filter((method) => method.startsWith(methodPrefix.toUpperCase()))
+      .map((method) => ({ label: method, kind: CompletionItemKind.Keyword, insertText: method }));
+  }
   const header = request.headers.find((item) => item.line === params.position.line);
   if (!header && params.position.character < request.targetStart) return [];
   const lineText = document.getText().split(/\r?\n/)[params.position.line] ?? "";
   if (header) {
     const operation = findOperation(apiIndex, request.method, request.resolvedTarget);
     if (!operation) return [];
+    if (params.position.character > header.start + header.name.length) return [];
     const headerPrefix = lineText.slice(header.start, params.position.character);
     return completeHeaderParameters(operation, headerPrefix, request.headers.map((item) => item.name)).map((parameter) => ({
       label: parameter.name,
@@ -337,8 +359,13 @@ connection.onCompletion((params) => {
   }
   if (request.unresolvedVariables.length > 0) return [];
   const originalOffset = Math.max(0, params.position.character - request.targetStart);
-  const resolvedOffset = Math.max(0, request.resolvedTarget.length - (request.target.length - originalOffset));
-  const prefix = request.resolvedTarget.slice(0, resolvedOffset);
+  const variables = new Map<string, string>();
+  for (const line of document.getText().split(/\r?\n/)) {
+    const match = /^\s*@([A-Za-z_][\w.-]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (match) variables.set(match[1]!, match[2]!);
+  }
+  const prefix = request.target.slice(0, originalOffset).replace(/\{\{([A-Za-z_][\w.-]*)\}\}/g, (whole, name: string) => variables.get(name) ?? whole);
+  const resolvedOffset = prefix.length;
   if (prefix.includes("?")) {
     return completeQueryParameters(apiIndex, request.method, prefix).map((parameter) => ({
       label: parameter.name,
@@ -349,11 +376,26 @@ connection.onCompletion((params) => {
       sortText: parameter.required ? `0:${parameter.name}` : `1:${parameter.name}`
     }));
   }
-  return completePaths(apiIndex, prefix).map((operation) => ({
+  const absolute = /^https?:\/\//i.test(prefix);
+  let replacementStart = request.targetStart;
+  let routePrefix = prefix;
+  if (absolute) {
+    try {
+      const pathname = new URL(prefix).pathname;
+      const pathnameOffset = prefix.indexOf(pathname);
+      replacementStart += Math.max(0, pathnameOffset);
+      routePrefix = pathname;
+    } catch { return []; }
+  }
+  return completePaths(apiIndex, routePrefix).map((operation) => ({
     label: operation.path,
     kind: CompletionItemKind.Reference,
     detail: operation.method.toUpperCase(),
     documentation: operation.summary ?? operation.description,
+    textEdit: {
+      range: { start: { line: params.position.line, character: replacementStart }, end: params.position },
+      newText: operation.path
+    },
     sortText: `${operation.path}:${operation.method}`
   }));
 });
