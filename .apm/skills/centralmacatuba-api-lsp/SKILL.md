@@ -1,6 +1,6 @@
 ---
 name: centralmacatuba-api-lsp
-description: Work with the Central Macatuba API language server for OpenAPI-aware HTTP files and public TypeScript SDK intelligence.
+description: Work with the Central Macatuba - API language server for OpenAPI-aware HTTP files and public TypeScript SDK intelligence.
 ---
 
 # Central Macatuba API Language Server
