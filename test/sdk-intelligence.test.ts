@@ -94,6 +94,42 @@ api.resources.`;
       .toEqual(["avisos", "tempo"]);
   });
 
+  it("offers partial member completions and respects lexical shadowing", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    const index = await loadSdkTypeIndex(workspace);
+    const partial = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+client.resources.avi`;
+    expect(getSdkCompletions(index!, partial, partial.length).map((member) => member.name)).toEqual(["avisos"]);
+
+    const shadowed = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+function run(client: Record<string, unknown>) { client.resources. }`;
+    expect(getSdkCompletions(index!, shadowed, shadowed.length)).toEqual([]);
+  });
+
+  it("parses JSX references as TSX and never executes a workspace TypeScript package", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    const marker = path.join(workspace, "typescript-executed");
+    await mkdir(path.join(workspace, "node_modules", "typescript"), { recursive: true });
+    await writeFile(path.join(workspace, "node_modules", "typescript", "package.json"), JSON.stringify({
+      name: "typescript", version: "0.0.0", main: "index.js"
+    }));
+    await writeFile(path.join(workspace, "node_modules", "typescript", "index.js"),
+      `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "executed"); module.exports = {};`);
+    const index = await loadSdkTypeIndex(workspace);
+    expect(index).toBeDefined();
+    await expect(import("node:fs/promises").then(({ access }) => access(marker))).rejects.toThrow();
+
+    const tsx = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+const view = <div>{client.resources.avisos.verificar()}</div>;`;
+    const offset = tsx.indexOf("verificar") + 2;
+    expect(getSdkReferences(index!, tsx, offset)).toHaveLength(1);
+  });
+
   it("provides method hover from declaration types and JSDoc", async () => {
     const workspace = await createWorkspace();
     await installSdkFixture(workspace);
