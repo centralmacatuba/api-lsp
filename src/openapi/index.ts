@@ -141,12 +141,12 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
     delete siblings.$ref;
     resolved = { ...resolveLocalReference(document, reference, context), ...siblings };
   }
-  value = resolved;
-  const requiredProperties = Array.isArray(value.required)
-    ? value.required.filter((entry): entry is string => typeof entry === "string")
+  const schemaValue: Record<string, unknown> = resolved;
+  const requiredProperties = Array.isArray(schemaValue.required)
+    ? schemaValue.required.filter((entry): entry is string => typeof entry === "string")
     : [];
-  const properties = isRecord(value.properties)
-    ? Object.entries(value.properties).map(([name, property]) => {
+  const properties = isRecord(schemaValue.properties)
+    ? Object.entries(schemaValue.properties).map(([name, property]) => {
         let schema = isRecord(property) ? property : {};
         const seenPropertyRefs = new Set<string>();
         while (typeof schema.$ref === "string") {
@@ -168,13 +168,13 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
       })
     : [];
   return {
-    ...(typeof value.type === "string" ? { type: value.type } : {}),
-    ...(typeof value.format === "string" ? { format: value.format } : {}),
-    ...(typeof value.description === "string" ? { description: value.description } : {}),
+    ...(typeof schemaValue.type === "string" ? { type: schemaValue.type } : {}),
+    ...(typeof schemaValue.format === "string" ? { format: schemaValue.format } : {}),
+    ...(typeof schemaValue.description === "string" ? { description: schemaValue.description } : {}),
     requiredProperties,
     properties,
-    ...(Object.prototype.hasOwnProperty.call(value, "example") ? { example: value.example } : {}),
-    ...(Array.isArray(value.enum) ? { enumValues: value.enum } : {})
+    ...(Object.prototype.hasOwnProperty.call(schemaValue, "example") ? { example: schemaValue.example } : {}),
+    ...(Array.isArray(schemaValue.enum) ? { enumValues: schemaValue.enum } : {})
   };
 }
 
