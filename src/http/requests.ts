@@ -19,6 +19,7 @@ export interface ParsedRequestLine {
   resolvedTarget: string;
   unresolvedVariables: string[];
   headers: ParsedHeader[];
+  hasBody: boolean;
   line: number;
   targetStart: number;
   targetEnd: number;
@@ -62,12 +63,24 @@ export function parseRequestLines(text: string): ParsedRequestLine[] {
         end: headerText.length
       });
     }
+    let hasBody = false;
+    let bodyStarted = false;
+    for (let bodyLine = line + 1; bodyLine < lines.length; bodyLine += 1) {
+      const bodyText = lines[bodyLine]!;
+      if (REQUEST_LINE.test(bodyText)) break;
+      if (!bodyStarted) {
+        if (!bodyText.trim()) bodyStarted = true;
+        continue;
+      }
+      if (bodyText.trim()) { hasBody = true; break; }
+    }
     requests.push({
       method: method.toLowerCase(),
       target,
       resolvedTarget,
       unresolvedVariables,
       headers,
+      hasBody,
       line,
       targetStart,
       targetEnd: targetStart + target.length
