@@ -18,6 +18,7 @@ import {
   loadOpenApiIndex,
   resolveWorkspaceFile,
   type ApiOperation,
+  type ApiSchemaSummary,
   type OpenApiIndex
 } from "./openapi/index.js";
 import { findSdkReferenceOffsets, getSdkCompletions, getSdkHover, getSdkReferenceExpression, loadSdkTypeIndex, resolveInstalledSdkOpenApiPath, type SdkTypeIndex } from "./sdk/intelligence.js";
@@ -66,7 +67,7 @@ function watchContractFile(filePath: string | undefined): void {
   }
 }
 
-function formatSchema(schema: ApiOperation["requestBody"] extends infer _T ? import("./openapi/index.js").ApiSchemaSummary | undefined : never): string {
+function formatSchema(schema: ApiSchemaSummary | undefined): string {
   if (!schema) return "";
   const fields = schema.properties.map((property) =>
     `${property.name}${property.required ? " (obrigatório)" : ""}${property.type ? `: ${property.type}` : ""}`
@@ -329,7 +330,10 @@ connection.onCompletion((params) => {
       documentation: parameter.description
     }));
   }
-  const prefix = request.resolvedTarget.slice(0, Math.max(0, params.position.character - request.targetStart));
+  if (request.unresolvedVariables.length > 0) return [];
+  const originalOffset = Math.max(0, params.position.character - request.targetStart);
+  const resolvedOffset = Math.max(0, request.resolvedTarget.length - (request.target.length - originalOffset));
+  const prefix = request.resolvedTarget.slice(0, resolvedOffset);
   if (prefix.includes("?")) {
     return completeQueryParameters(apiIndex, request.method, prefix).map((parameter) => ({
       label: parameter.name,
