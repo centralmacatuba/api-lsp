@@ -165,9 +165,13 @@ function validateDocument(document: TextDocument): void {
     for (const request of parseRequestLines(document.getText())) {
       if (request.unresolvedVariables.length > 0) continue;
       const target = request.resolvedTarget;
-      // Keep interpolated values out of diagnostics; they may contain secrets.
-      const pathOnly = requestPath(request.target);
-      if (!pathOnly.startsWith("/")) continue;
+      // Validate against the resolved URL, but display only the original template.
+      // A base-URL variable may not itself begin with '/', so use a neutral label.
+      const resolvedPath = requestPath(target);
+      if (!resolvedPath.startsWith("/")) continue;
+      const pathOnly = request.target.includes("{{")
+        ? (request.target.startsWith("/") ? requestPath(request.target) : "(URL com variáveis)")
+        : requestPath(request.target);
       const operations = getOperationsForPath(apiIndex, target);
       if (operations.length === 0) {
         diagnostics.push({
