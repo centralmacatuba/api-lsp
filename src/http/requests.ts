@@ -57,7 +57,7 @@ export function parseRequestLines(text: string): ParsedRequestLine[] {
       if (!header) break;
       headers.push({
         name: header[1]!,
-        value: header[2]!,
+        value: header[2] ?? "",
         line: headerLine,
         start: headerText.indexOf(header[1]!),
         end: headerText.length
@@ -161,7 +161,11 @@ export function completeQueryParameters(index: OpenApiIndex, method: string, tar
 export function completeHeaderParameters(operation: ApiOperation, headerPrefix: string, suppliedHeaders: string[]): ApiParameter[] {
   const currentName = headerPrefix.split(":", 1)[0]!.trim().toLowerCase();
   const used = new Set(suppliedHeaders.map((name) => name.toLowerCase()));
-  if (currentName) used.delete(currentName);
+  if (currentName) {
+    for (const parameter of operation.parameters) {
+      if (parameter.name.toLowerCase().startsWith(currentName)) used.delete(parameter.name.toLowerCase());
+    }
+  }
   return operation.parameters.filter((parameter) =>
     parameter.location === "header" &&
     !used.has(parameter.name.toLowerCase()) &&
