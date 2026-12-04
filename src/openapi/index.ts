@@ -300,6 +300,9 @@ export function createOpenApiIndex(document: unknown): OpenApiIndex {
     const openedMetadata = await handle.stat();
     if (!openedMetadata.isFile()) throw new Error("The configured OpenAPI path is not a regular file.");
     const canonicalPath = await realpath(filePath);
+    if (canonicalPath !== path.resolve(filePath)) {
+      throw new Error("The configured OpenAPI file must not resolve through a symbolic link.");
+    }
     const canonicalMetadata = await stat(canonicalPath);
     if (openedMetadata.dev !== canonicalMetadata.dev || openedMetadata.ino !== canonicalMetadata.ino) throw new Error("The configured OpenAPI file changed while it was being opened; retry loading the contract.");
     if (openedMetadata.size > MAX_OPENAPI_FILE_BYTES) throw new Error(`The OpenAPI document exceeds the ${MAX_OPENAPI_FILE_BYTES / 1024 / 1024} MiB size limit.`);
