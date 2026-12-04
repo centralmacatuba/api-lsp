@@ -98,7 +98,11 @@ describe("LSP stdio integration", () => {
             ],
             requestBody: {
               required: true,
-              content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" } } } }
+              content: {
+                "application/json": {
+                  schema: { type: "object", properties: { name: { type: "string" } } }
+                }
+              }
             },
             responses: { "200": { description: "OK" } }
           }
