@@ -12,6 +12,8 @@ importers:
 
 packages:
 
+  pkg-pr-new@0.0.95:
+
   '@pnpm/exe.android-arm64@12.12.1':
     resolution: {integrity: sha512-+yg8ErBmGyi7VGjontMkjyUOIusBEaSUZB2Ao+kSmZtIIkQ6AfrO/A1e6ycUMtaUJ++o+gmqk52sqlHkSDR9Pg==}
     cpu: [arm64]
@@ -95,6 +97,8 @@ packages:
     hasBin: true
 
 snapshots:
+
+  pkg-pr-new@0.0.95: {}
 
   '@pnpm/exe.android-arm64@12.12.1':
     optional: true
@@ -1794,3 +1798,6 @@ snapshots:
       stackback: 0.0.2
 
   yaml@2.9.1: {}
+      pkg-pr-new:
+        specifier: 0.0.95
+        version: 0.0.95
