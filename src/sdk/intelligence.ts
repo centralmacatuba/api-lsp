@@ -347,7 +347,9 @@ export function findSdkReferenceOffsets(text: string, expression: string, index?
   const offsets: number[] = [];
   const visit = (node: TypeScript.Node): void => {
     if (ts.isPropertyAccessExpression(node) && getSdkMemberPath(ts, source, node) === expression) {
-      offsets.push(node.getStart(source));
+      let root: TypeScript.Expression = node.expression;
+      while (ts.isPropertyAccessExpression(root)) root = root.expression;
+      if (ts.isIdentifier(root)) offsets.push(root.getEnd() + 1);
     }
     ts.forEachChild(node, visit);
   };
