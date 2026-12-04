@@ -364,7 +364,7 @@ export function getSdkReferenceExpression(index: SdkTypeIndex, text: string, off
   const chain = getSdkPropertyChain(index.typescript, source, offset);
   if (!chain) return undefined;
   const candidate = getSdkMemberPath(index.typescript, source, chain);
-  return candidate && getSdkHover(index, text, offset) ? candidate : undefined;
+  return candidate && getSdkHover(index, text, offset, fileName) ? candidate : undefined;
 }
 
 export function findSdkReferenceOffsets(text: string, expression: string, index?: SdkTypeIndex, fileName?: string): number[] {
