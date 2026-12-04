@@ -184,8 +184,10 @@ unrelated.resources.avisos.verificar();
     await mkdir(path.join(packageRoot, "dist"), { recursive: true });
     await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
       name: "@centralmacatuba/api",
-      exports: { ".": { types: "./dist/public.d.ts", import: "./dist/index.js" } }
+      exports: { ".": { types: "./dist/public.d.ts", import: "./dist/index.js", require: "./dist/index.cjs" } }
     }));
+    await writeFile(path.join(packageRoot, "dist", "index.js"), "export {};");
+    await writeFile(path.join(packageRoot, "dist", "index.cjs"), "module.exports = {};");
     await writeFile(path.join(packageRoot, "dist", "public.d.ts"), 'export { CentralMacatubaSDK } from "./sdk.js";');
     await writeFile(path.join(packageRoot, "dist", "sdk.d.ts"), `
       export declare class CentralMacatubaSDK {
