@@ -133,6 +133,6 @@ A extensão para VS Code e a integração com APM/marketplace estão explicitame
 
 A base OpenAPI/HTTP inclui validação estrutural, limite de tamanho, proteção contra symlinks, diagnósticos de query/header/body, quick fixes, variáveis de arquivos HTTP, schemas e exemplos de request/response e recarga automática do contrato. A inteligência SDK usa declarações públicas, TypeScript Compiler API e AST para referências mais precisas.
 
-Os testes foram ampliados para cobrir variáveis HTTP, headers, parâmetros de rota, schemas e referências locais. As alterações desta etapa ainda precisam ser validadas pela CI em Node.js 22/24; não considerar os testes aprovados até a execução do workflow. Permanecem futuras as verificações semânticas avançadas das chamadas SDK, a extensão VS Code e a integração com APM/marketplace.
+Os testes foram ampliados para cobrir variáveis HTTP, headers, parâmetros de rota, schemas, referências locais e recarga automática do contrato. A execução CI #66 passou em Node.js 22 e 24, incluindo pnpm audit, typecheck, 26 testes unitários, build, integração LSP por stdio, empacotamento e instalação do tarball em um workspace consumidor isolado. O workflow manual de compatibilidade com a SDK ainda não foi executado nesta etapa. Permanecem futuras as verificações semânticas avançadas das chamadas SDK, a extensão VS Code e a integração com APM/marketplace.
 
 Nenhuma publicação, PR ou merge faz parte deste plano sem autorização explícita.
