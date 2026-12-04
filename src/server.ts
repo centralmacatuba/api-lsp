@@ -83,9 +83,12 @@ function watchContractFile(filePath: string | undefined): void {
 }
 function formatSchema(schema: ApiSchemaSummary | undefined): string {
   if (!schema) return "";
-  const fields = schema.properties.map((property) =>
-    `${property.name}${property.required ? " (obrigatório)" : ""}${property.type ? `: ${property.type}` : ""}`
-  );
+  const renderProperties = (properties: ApiSchemaSummary["properties"], depth = 0): string[] =>
+    properties.flatMap((property) => {
+      const label = `${"  ".repeat(depth)}${property.name}${property.required ? " (obrigatório)" : ""}${property.type ? `: ${property.type}` : ""}`;
+      return [label, ...(property.properties ? renderProperties(property.properties, depth + 1) : [])];
+    });
+  const fields = renderProperties(schema.properties);
   return [
     schema.type ? `Tipo: ${schema.type}` : undefined,
     schema.description,
