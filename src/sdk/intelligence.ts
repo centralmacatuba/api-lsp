@@ -36,8 +36,9 @@ async function findPackageRoot(entryPoint: string, packageName: string): Promise
     try {
       const manifest = JSON.parse(await readFile(path.join(directory, "package.json"), "utf8")) as { name?: unknown };
       if (manifest.name === packageName) return await realpath(directory);
-    } catch {
-      // Keep walking toward the package root.
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      // Keep walking toward the package root when a parent has no manifest.
     }
     const parent = path.dirname(directory);
     if (parent === directory) break;
@@ -200,8 +201,9 @@ export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Pro
   let sdkEntry: string;
   try {
     sdkEntry = requireFromWorkspace.resolve("@centralmacatuba/api");
-  } catch {
-    return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return undefined;
+    throw error;
   }
 
   const packageRoot = await findPackageRoot(sdkEntry, "@centralmacatuba/api");
