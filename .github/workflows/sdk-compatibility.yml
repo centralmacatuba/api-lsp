@@ -77,8 +77,8 @@ jobs:
             exit 1
           fi
           tar -tzf "${packages[0]}" > "$RUNNER_TEMP/sdk-package-files.txt"
-          grep -Eq '^package/openapi/openapi\\.json$' "$RUNNER_TEMP/sdk-package-files.txt"
-          grep -Eq '^package/.*\\.d\\.ts$' "$RUNNER_TEMP/sdk-package-files.txt"
+          grep -Eq '^package/openapi/openapi\.json$' "$RUNNER_TEMP/sdk-package-files.txt"
+          grep -Eq '^package/.*\.d\.ts$' "$RUNNER_TEMP/sdk-package-files.txt"
           echo "tarball=${packages[0]}" >> "$GITHUB_OUTPUT"
 
       - name: Install the SDK into an isolated consumer workspace
