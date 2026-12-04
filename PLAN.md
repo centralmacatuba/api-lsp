@@ -95,7 +95,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 
 - [ ] Cliente/extensão para VS Code e editores compatíveis.
 - [x] Documentação de instalação, configuração, capacidades e limitações do servidor independente.
-- [ ] Integração opcional com APM e Agent Marketplace.
+- [x] Manifesto APM, skill do pacote e entrada no Agent Marketplace preparados; a ativação do servidor depende da publicação npm da versão declarada.
 - [ ] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável.
 
 A extensão para VS Code e a integração com APM/marketplace estão explicitamente fora do escopo desta etapa. A publicação de uma versão estável permanece condicionada à revisão e aprovação do PR.
