@@ -4,7 +4,7 @@ import type { ApiOperation, ApiParameter, OpenApiIndex } from "../openapi/index.
 const REQUEST_LINE = /^\s*([A-Za-z]+)\s+(\S*)/;
 const METHOD_PATTERN = /^[A-Za-z]+$/;
 const VARIABLE_LINE = /^\s*@([A-Za-z_][\w.-]*)\s*=\s*(.*?)\s*$/;
-const HEADER_LINE = /^\s*([!#$%&'*+.^_`|~0-9A-Za-z-]+)\s*:\s*(.*?)\s*$/;
+const HEADER_LINE = /^\s*([!#$%&'*+.^_`|~0-9A-Za-z-]+)(?:\s*:\s*(.*?)\s*)?$/;
 
 export interface ParsedHeader {
   name: string;
