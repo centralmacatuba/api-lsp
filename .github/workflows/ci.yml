@@ -46,6 +46,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Dependency audit
+        run: pnpm audit --audit-level=low
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -58,5 +61,23 @@ jobs:
       - name: LSP stdio integration
         run: pnpm test:integration
 
-      - name: Verify npm package contents
-        run: pnpm pack --dry-run
+      - name: Build npm package tarball
+        run: pnpm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Install package in an isolated consumer
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=("$RUNNER_TEMP"/centralmacatuba-api-lsp-*.tgz)
+          if [[ "${#packages[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one LSP package tarball, found ${#packages[@]}."
+            exit 1
+          fi
+          consumer="$RUNNER_TEMP/api-lsp-consumer"
+          mkdir -p "$consumer"
+          npm install --prefix "$consumer" --ignore-scripts "${packages[0]}"
+          test -x "$consumer/node_modules/.bin/centralmacatuba-api-lsp"
+          test -x "$consumer/node_modules/.bin/cm-api-lsp"
+          node -e 'const p=require(process.argv[1]); if (p.name !== "@centralmacatuba/api-lsp") process.exit(1)' "$consumer/node_modules/@centralmacatuba/api-lsp/package.json"
