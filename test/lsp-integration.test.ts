@@ -141,7 +141,7 @@ describe("LSP stdio integration", () => {
             uri: documentUri,
             languageId: "http",
             version: 1,
-            text: "GET /missing\nGET /items\n"
+            text: "GET /missing\nGET /items\nGET /items\nX-CM-Client-Id: value\nG /\n"
           }
         }
       });
@@ -170,6 +170,22 @@ describe("LSP stdio integration", () => {
       expect(reloadedDiagnostics.params).toBeDefined();
 
       send(child, {
+        id: 4,
+        method: "textDocument/completion",
+        params: { textDocument: { uri: documentUri }, position: { line: 3, character: 20 } }
+      });
+      const valueCompletion = await reader.waitFor((message) => message.id === 4);
+      expect(valueCompletion.result).toEqual([]);
+
+      send(child, {
+        id: 5,
+        method: "textDocument/completion",
+        params: { textDocument: { uri: documentUri }, position: { line: 4, character: 1 } }
+      });
+      const methodCompletion = await reader.waitFor((message) => message.id === 5);
+      expect(methodCompletion.result).toMatchObject([{ label: "GET" }]);
+
+      send(child, {
         id: 2,
         method: "textDocument/documentSymbol",
         params: { textDocument: { uri: documentUri } }
@@ -177,6 +193,7 @@ describe("LSP stdio integration", () => {
       const symbolsMessage = await reader.waitFor((message) => message.id === 2);
       expect(symbolsMessage.result).toMatchObject([
         { name: "GET /missing" },
+        { name: "GET /items" },
         { name: "GET /items" }
       ]);
 
