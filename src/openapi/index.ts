@@ -160,7 +160,6 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
         return {
           name,
           ...(typeof schema.type === "string" ? { type: schema.type } : {}),
-          ...(typeof schema.format === "string" ? { type: schema.format } : {}),
           ...(typeof schema.description === "string" ? { description: schema.description } : {}),
           required: requiredProperties.includes(name),
           ...(Object.prototype.hasOwnProperty.call(schema, "example") ? { example: schema.example } : {}),
