@@ -199,7 +199,6 @@ jobs:
           VERSION="$(node -p "require('./package.json').version")"
           TAG="v${VERSION}"
           TITLE="@centralmacatuba/api-lsp v${VERSION}"
-          NOTES="$(printf 'Release assets include the Claude plugin bundle with the LSP client configuration and skill resources.\n\nAPM CLI: 0.39.4\nSource commit: %s\n\nThe archive does not embed or publish the npm LSP runtime.' "$GITHUB_SHA")"
           OUT="$RUNNER_TEMP/apm-bundles"
           mapfile -t assets < <(find "$OUT" -maxdepth 1 -type f \( -name '*.zip' -o -name 'SHA256SUMS.txt' \) -print)
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -209,7 +208,7 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$TAG" --draft --verify-tag --title "$TITLE" --notes "$NOTES"
+            gh release create "$TAG" --draft --verify-tag --generate-notes --title "$TITLE"
           fi
           gh release upload "$TAG" "${assets[@]}" --clobber
           gh release edit "$TAG" --draft=false
