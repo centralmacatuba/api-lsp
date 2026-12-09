@@ -176,6 +176,18 @@ jobs:
           TITLE="@centralmacatuba/api-lsp v${VERSION}"
           NOTES="$(printf 'Release assets include the Claude plugin bundle with the LSP client configuration and skill resources.\n\nAPM CLI: 0.39.4\nSource commit: %s\n\nThe archive does not embed or publish the npm LSP runtime.' "$GITHUB_SHA")"
           OUT="$RUNNER_TEMP/apm-bundles"
+          # changesets/action@v1.9.0 skips pushing git tags when GitHub
+          # release creation is disabled. Create the canonical single-package
+          # Changesets tag explicitly so the draft release can be verified.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            existing_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')"
+            if [[ "$existing_sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $TAG already points to $existing_sha, not this release commit $GITHUB_SHA."
+              exit 1
+            fi
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" >/dev/null
+          fi
           mapfile -t assets < <(find "$OUT" -maxdepth 1 -type f \( -name '*.zip' -o -name 'SHA256SUMS.txt' \) -print)
           if gh release view "$TAG" >/dev/null 2>&1; then
             is_draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')"
