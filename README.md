@@ -145,3 +145,10 @@ O workflow manual **Build and publish APM bundle** usa o APM CLI fixado em `0.39
 O ZIP `centralmacatuba-api-lsp-claude-plugin.zip` e `SHA256SUMS.txt` são anexados a uma GitHub Release identificada pela versão do pacote e pelo SHA do commit (`apm-bundle-v<versão>-<sha>`). Execute o workflow manualmente na revisão que deseja distribuir.
 
 **O bundle contém a configuração do cliente, não o executável do servidor LSP.** O runtime continua sendo distribuído separadamente pelo pacote npm `@centralmacatuba/api-lsp`, resolvido pela configuração APM. A geração do bundle não publica no npm nem altera a versão do runtime.
+
+
+### Releases integrados
+
+O workflow oficial `Release` gera o bundle APM somente quando o Changesets confirma uma nova publicação npm. O ZIP e `SHA256SUMS.txt` são anexados à mesma GitHub Release da versão (`v<versão>`); a release é criada como draft, recebe o artefato validado e só então é publicada. Não são criadas releases paralelas `apm-bundle-*`.
+
+O workflow manual **Build and recover APM bundle** recebe uma versão já publicada, faz checkout da tag exata `v<versão>` e reconstrói o bundle para anexá-lo à release correspondente. Ele serve para recuperação de falhas e republicação de assets. Releases imutáveis já publicadas não podem receber novos assets; nesses casos, a recuperação exige uma release substituta, não uma sobrescrita.
