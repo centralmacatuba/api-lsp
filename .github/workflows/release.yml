@@ -129,8 +129,12 @@ jobs:
           # changesets/action@v1.9.0 skips pushing git tags when GitHub
           # release creation is disabled. Create the canonical single-package
           # Changesets tag explicitly so the draft release can be verified.
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            existing_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')"
+          if tag_ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>/dev/null)"; then
+            existing_sha="$(jq -r '.object.sha' <<< "$tag_ref")"
+            tag_type="$(jq -r '.object.type' <<< "$tag_ref")"
+            if [[ "$tag_type" == "tag" ]]; then
+              existing_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$existing_sha" --jq '.object.sha')"
+            fi
             if [[ "$existing_sha" != "$GITHUB_SHA" ]]; then
               echo "::error::Tag $TAG already points to $existing_sha, not this release commit $GITHUB_SHA."
               exit 1
