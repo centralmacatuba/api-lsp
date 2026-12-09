@@ -140,7 +140,7 @@ Consulte [PLAN.md](./PLAN.md) para o plano técnico e o estado das entregas.
 
 ## Bundle APM
 
-O workflow manual **Build and publish APM bundle** usa o APM CLI fixado em `0.39.4`. Ele materializa a configuração LSP declarada em `apm.yml` para Claude Code e gera um bundle Claude plugin com o manifesto do plugin, `.lsp.json` e os recursos da skill.
+O pipeline de release e o workflow manual de recuperação usam o APM CLI fixado em `0.39.4`. Eles materializam a configuração LSP declarada em `apm.yml` para Claude Code e geram um bundle Claude plugin com o manifesto do plugin, `.lsp.json` e os recursos da skill.
 
 Em cada nova versão publicada, o workflow oficial `Release` gera o bundle APM e o anexa à mesma GitHub Release da versão (`v<versão>`). A release é criada como draft, recebe o artefato validado e só então é publicada; não são criadas releases paralelas `apm-bundle-*`.
 
