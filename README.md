@@ -137,3 +137,11 @@ O Dependabot verifica semanalmente atualizações de dependências npm e GitHub 
 A fundação OpenAPI/HTTP e a integração com o contrato distribuído pela SDK pública estão implementadas. O servidor oferece recarga automática do contrato, validação estática de variáveis/headers/corpos, schemas e exemplos em hover e referências SDK baseadas em AST. A extensão para VS Code e a integração com APM/marketplace estão adiadas e não são necessárias para utilizar o servidor LSP por clientes compatíveis.
 
 Consulte [PLAN.md](./PLAN.md) para o plano técnico e o estado das entregas.
+
+## Bundle APM
+
+O workflow manual **Build and publish APM bundle** usa o APM CLI fixado em `0.39.4`. Ele materializa a configuração LSP declarada em `apm.yml` para Claude Code e gera um bundle Claude plugin com o manifesto do plugin, `.lsp.json` e os recursos da skill.
+
+O ZIP `centralmacatuba-api-lsp-claude-plugin.zip` e `SHA256SUMS.txt` são anexados a uma GitHub Release identificada pela versão do pacote e pelo SHA do commit (`apm-bundle-v<versão>-<sha>`). Execute o workflow manualmente na revisão que deseja distribuir.
+
+**O bundle contém a configuração do cliente, não o executável do servidor LSP.** O runtime continua sendo distribuído separadamente pelo pacote npm `@centralmacatuba/api-lsp`, resolvido pela configuração APM. A geração do bundle não publica no npm nem altera a versão do runtime.
