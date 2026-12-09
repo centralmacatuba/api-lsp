@@ -1,62 +1,47 @@
-name: Build and recover APM bundle
+name: Build and publish APM bundle
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Published package version to attach to (without the v prefix)"
-        required: true
-        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: apm-bundle-${{ github.repository }}-${{ inputs.version }}
+  group: apm-bundle-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   bundle:
-    name: Build Claude plugin for an existing release
+    name: Build Claude plugin bundle
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Validate version input
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || { echo "::error::Invalid semantic version."; exit 1; }
-
-      - name: Checkout exact release tag
+      - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: refs/tags/v${{ inputs.version }}
           persist-credentials: false
-
-      - name: Verify checked-out package version
-        env:
-          EXPECTED_VERSION: ${{ inputs.version }}
-        run: |
-          ACTUAL_VERSION="$(node -p "require('./package.json').version")"
-          [[ "$ACTUAL_VERSION" == "$EXPECTED_VERSION" ]] || { echo "::error::Tag/package version mismatch: $ACTUAL_VERSION != $EXPECTED_VERSION"; exit 1; }
 
       - name: Install pinned APM CLI
         shell: bash
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/apm-venv"
-          "$RUNNER_TEMP/apm-venv/bin/python" -m pip install --disable-pip-version-check "apm-cli==0.39.4" PyYAML
+          "$RUNNER_TEMP/apm-venv/bin/python" -m pip install --disable-pip-version-check "apm-cli==0.39.4"
           echo "$RUNNER_TEMP/apm-venv/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/apm-venv/bin/apm" --version | tee "$RUNNER_TEMP/apm-version.txt"
           grep -Fq "0.39.4" "$RUNNER_TEMP/apm-version.txt"
 
-      - name: Install APM skill resources and validate LSP declaration
+      - name: Install local APM skill resources
+        run: apm install --only apm --target claude
+
+      - name: Validate LSP declaration from apm.yml
         run: |
-          apm install --only apm --target claude
           python3 - <<'PY'
           import yaml
+
           with open("apm.yml", encoding="utf-8") as stream:
               manifest = yaml.safe_load(stream)
+
           servers = manifest.get("dependencies", {}).get("lsp", [])
           if not servers:
               raise SystemExit("No LSP server is declared in apm.yml")
@@ -65,37 +50,46 @@ jobs:
                   raise SystemExit(f"Incomplete LSP declaration: {server.get('name', '<unnamed>')}")
           PY
 
-      - name: Build and validate Claude plugin bundle
+      - name: Build Claude plugin bundle
         shell: bash
         run: |
           set -euo pipefail
-          OUT="$RUNNER_TEMP/apm-bundles"
-          mkdir -p "$OUT/claude"
-          apm pack --format claude-plugin --archive --output "$OUT/claude"
-          mapfile -t archives < <(find "$OUT/claude" -maxdepth 1 -type f -name '*.zip' -print)
-          [[ "${#archives[@]}" -eq 1 ]] || exit 1
-          mv "${archives[0]}" "$OUT/centralmacatuba-api-lsp-claude-plugin.zip"
-          unzip -Z1 "$OUT/centralmacatuba-api-lsp-claude-plugin.zip" > "$RUNNER_TEMP/bundle-files.txt"
+          mkdir -p "$RUNNER_TEMP/apm-bundles/claude"
+          apm pack --format claude-plugin --archive --output "$RUNNER_TEMP/apm-bundles/claude"
+          mapfile -t archives < <(find "$RUNNER_TEMP/apm-bundles/claude" -maxdepth 1 -type f -name '*.zip' -print)
+          if [[ "${#archives[@]}" -ne 1 ]]; then
+            echo "::error::Expected one Claude plugin archive, found ${#archives[@]}."
+            exit 1
+          fi
+          mv "${archives[0]}" "$RUNNER_TEMP/apm-bundles/centralmacatuba-api-lsp-claude-plugin.zip"
+          unzip -Z1 "$RUNNER_TEMP/apm-bundles/centralmacatuba-api-lsp-claude-plugin.zip" > "$RUNNER_TEMP/bundle-files.txt"
           grep -Eq '(^|/)plugin\.json$' "$RUNNER_TEMP/bundle-files.txt"
           grep -Eq '(^|/)\.lsp\.json$' "$RUNNER_TEMP/bundle-files.txt"
           grep -Eq '(^|/)SKILL\.md$' "$RUNNER_TEMP/bundle-files.txt"
-          unzip -p "$OUT/centralmacatuba-api-lsp-claude-plugin.zip" .lsp.json |
+          unzip -p "$RUNNER_TEMP/apm-bundles/centralmacatuba-api-lsp-claude-plugin.zip" .lsp.json |
             node --input-type=module -e 'let s=""; for await (const c of process.stdin) s+=c; const servers=JSON.parse(s); if (!servers["centralmacatuba-api-lsp"]) throw new Error("LSP server configuration missing from bundle");'
-          (cd "$OUT" && sha256sum *.zip > SHA256SUMS.txt)
 
-      - name: Attach assets to the matching GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ inputs.version }}
+      - name: Create checksums
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v${VERSION}"
-          OUT="$RUNNER_TEMP/apm-bundles"
-          mapfile -t assets < <(find "$OUT" -maxdepth 1 -type f \( -name '*.zip' -o -name 'SHA256SUMS.txt' \) -print)
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --draft --verify-tag --generate-notes --title "@centralmacatuba/api-lsp v${VERSION}"
+          cd "$RUNNER_TEMP/apm-bundles"
+          sha256sum *.zip > SHA256SUMS.txt
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          TAG="apm-bundle-v${VERSION}-${SHORT_SHA}"
+          TITLE="APM bundle v${VERSION} (${SHORT_SHA})"
+          NOTES="$(printf 'APM CLI: 0.39.4\nSource commit: %s\n\nAsset: Claude plugin bundle with the LSP client configuration and skill resources. The archive does not embed or publish the npm LSP runtime; clients still resolve the configured npm package.' "$GITHUB_SHA")"
+          mapfile -t assets < <(find "$RUNNER_TEMP/apm-bundles" -maxdepth 1 -type f \( -name '*.zip' -o -name 'SHA256SUMS.txt' \) -print)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES"
           fi
-          gh release upload "$TAG" "${assets[@]}" --clobber
-          is_draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')"
-          if [[ "$is_draft" == "true" ]]; then gh release edit "$TAG" --draft=false; fi
