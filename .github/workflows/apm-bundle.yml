@@ -32,7 +32,7 @@ jobs:
           grep -Fq "0.39.4" "$RUNNER_TEMP/apm-version.txt"
 
       - name: Generate Claude LSP configuration
-        run: apm install --only mcp --target claude
+        run: apm install --target claude
 
       - name: Verify generated LSP configuration
         run: test -s .lsp.json
