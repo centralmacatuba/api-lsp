@@ -66,6 +66,8 @@ jobs:
           grep -Eq '(^|/)plugin\.json$' "$RUNNER_TEMP/bundle-files.txt"
           grep -Eq '(^|/)\.lsp\.json$' "$RUNNER_TEMP/bundle-files.txt"
           grep -Eq '(^|/)SKILL\.md$' "$RUNNER_TEMP/bundle-files.txt"
+          unzip -p "$RUNNER_TEMP/apm-bundles/centralmacatuba-api-lsp-claude-plugin.zip" .lsp.json |
+            node --input-type=module -e 'let s=""; for await (const c of process.stdin) s+=c; const servers=JSON.parse(s); if (!servers["centralmacatuba-api-lsp"]) throw new Error("LSP server configuration missing from bundle");'
 
       - name: Create checksums
         shell: bash
