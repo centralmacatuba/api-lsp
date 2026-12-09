@@ -31,11 +31,24 @@ jobs:
           "$RUNNER_TEMP/apm-venv/bin/apm" --version | tee "$RUNNER_TEMP/apm-version.txt"
           grep -Fq "0.39.4" "$RUNNER_TEMP/apm-version.txt"
 
-      - name: Generate Claude LSP configuration
-        run: apm install --target claude
+      - name: Install local APM skill resources
+        run: apm install --only apm --target claude
 
-      - name: Verify generated LSP configuration
-        run: test -s .lsp.json
+      - name: Validate LSP declaration from apm.yml
+        run: |
+          python3 - <<'PY'
+          import yaml
+
+          with open("apm.yml", encoding="utf-8") as stream:
+              manifest = yaml.safe_load(stream)
+
+          servers = manifest.get("dependencies", {}).get("lsp", [])
+          if not servers:
+              raise SystemExit("No LSP server is declared in apm.yml")
+          for server in servers:
+              if not server.get("command") or not server.get("extensionToLanguage"):
+                  raise SystemExit(f"Incomplete LSP declaration: {server.get('name', '<unnamed>')}")
+          PY
 
       - name: Build Claude plugin bundle
         shell: bash
