@@ -68,6 +68,9 @@ jobs:
         if: matrix.node-version != 22
         run: pnpm test
 
+      - name: Build
+        run: pnpm build
+
       - name: LSP stdio integration with coverage (Node.js 22)
         if: matrix.node-version == 22
         run: pnpm test:integration --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/integration --coverage.include='src/**' --coverage.reportOnFailure=true
@@ -84,9 +87,6 @@ jobs:
           files: coverage/unit/lcov.info coverage/integration/lcov.info
           format: lcov
           fail-on-error: false
-
-      - name: Build
-        run: pnpm build
 
       - name: Build npm package tarball
         run: pnpm pack --pack-destination "$RUNNER_TEMP"
