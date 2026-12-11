@@ -5,8 +5,6 @@ on:
     branches:
       - principal
   pull_request:
-    branches:
-      - principal
   workflow_dispatch:
 
 permissions:
@@ -45,13 +43,30 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install matching Vitest V8 coverage provider
+        id: coverage-provider
+        if: matrix.node-version == 22
+        continue-on-error: true
+        run: |
+          vitest_version="$(node -p 'require("./node_modules/vitest/package.json").version')"
+          mkdir -p "$RUNNER_TEMP/vitest-coverage"
+          printf '%s\n' '{"private":true}' > "$RUNNER_TEMP/vitest-coverage/package.json"
+          pnpm --dir "$RUNNER_TEMP/vitest-coverage" add --save-exact "@vitest/coverage-v8@$vitest_version"
+          mkdir -p node_modules/@vitest
+          ln -sfn "$RUNNER_TEMP/vitest-coverage/node_modules/@vitest/coverage-v8" node_modules/@vitest/coverage-v8
+
       - name: Dependency audit
         run: pnpm audit --audit-level=low
 
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Tests
+      - name: Unit tests with coverage (Node.js 22)
+        if: matrix.node-version == 22 && steps.coverage-provider.outcome == 'success'
+        run: pnpm test --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/unit --coverage.include='src/**' --coverage.reportOnFailure=true
+
+      - name: Unit tests
+        if: matrix.node-version != 22 || steps.coverage-provider.outcome != 'success'
         run: pnpm test
 
       - name: Build
@@ -59,6 +74,15 @@ jobs:
 
       - name: LSP stdio integration
         run: pnpm test:integration
+
+      - name: Upload coverage to Coveralls
+        if: success() && matrix.node-version == 22 && steps.coverage-provider.outcome == 'success' && hashFiles('coverage/unit/lcov.info') != ''
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          file: coverage/unit/lcov.info
+          format: lcov
+          fail-on-error: false
 
       - name: Build npm package tarball
         run: pnpm pack --pack-destination "$RUNNER_TEMP"
