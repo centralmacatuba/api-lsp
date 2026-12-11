@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - principal
-      - feat/coveralls-coverage
   pull_request:
   workflow_dispatch:
 
@@ -45,7 +44,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install matching Vitest V8 coverage provider
+        id: coverage-provider
         if: matrix.node-version == 22
+        continue-on-error: true
         run: |
           vitest_version="$(node -p 'require("./node_modules/vitest/package.json").version')"
           mkdir -p "$RUNNER_TEMP/vitest-coverage"
@@ -61,30 +62,25 @@ jobs:
         run: pnpm typecheck
 
       - name: Unit tests with coverage (Node.js 22)
-        if: matrix.node-version == 22
+        if: matrix.node-version == 22 && steps.coverage-provider.outcome == 'success'
         run: pnpm test --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/unit --coverage.include='src/**' --coverage.reportOnFailure=true
 
       - name: Unit tests
-        if: matrix.node-version != 22
+        if: matrix.node-version != 22 || steps.coverage-provider.outcome != 'success'
         run: pnpm test
 
       - name: Build
         run: pnpm build
 
-      - name: LSP stdio integration with coverage (Node.js 22)
-        if: matrix.node-version == 22
-        run: pnpm test:integration --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/integration --coverage.include='src/**' --coverage.reportOnFailure=true
-
       - name: LSP stdio integration
-        if: matrix.node-version != 22
         run: pnpm test:integration
 
       - name: Upload coverage to Coveralls
-        if: always() && matrix.node-version == 22 && hashFiles('coverage/unit/lcov.info') != ''
+        if: success() && matrix.node-version == 22 && steps.coverage-provider.outcome == 'success' && hashFiles('coverage/unit/lcov.info') != ''
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          files: coverage/unit/lcov.info coverage/integration/lcov.info
+          file: coverage/unit/lcov.info
           format: lcov
           fail-on-error: false
 
