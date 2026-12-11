@@ -1,0 +1,13 @@
+---
+"@centralmacatuba/api-lsp": patch
+---
+
+Introduce the standalone Central Macatuba API Language Server with stdio-based LSP support and static intelligence sourced exclusively from the public SDK package or an explicitly configured local OpenAPI contract.
+
+Add OpenAPI 3.x JSON/YAML loading and structural validation, safe workspace path and symlink handling, contract size limits, local reference resolution, automatic contract watching and reloads, and actionable diagnostics for invalid or missing contracts.
+
+Implement HTTP/REST document intelligence for route and method completion, operation hover, route-parameter matching, query/header completion, required query/header/body diagnostics, deprecated-operation warnings, HTTP variable interpolation, document symbols, and quick fixes for missing required parameters.
+
+Add TypeScript SDK intelligence by inspecting only installed public declaration files: namespace and method completion, signature and JSDoc hover, AST-based Go to Definition and Find References, and support for import aliases and SDK instances without executing SDK code or duplicating the TypeScript language service.
+
+Include request/response schema exploration with properties, required fields, types, enums, examples, and local $ref resolution. Add unit and stdio integration coverage, Node.js 22/24 CI, dependency auditing, isolated npm package-consumer verification, SDK compatibility workflow, pinned GitHub Actions, Dependabot, reproducible pnpm lockfile maintenance, Changesets-based releases, npm and GitHub Packages publication, and pkg.pr.new pull-request previews.

@@ -1,0 +1,214 @@
+name: SDK compatibility
+
+on:
+  pull_request:
+    branches:
+      - principal
+  workflow_dispatch:
+    inputs:
+      sdk-ref:
+        description: Branch, tag, or commit of centralmacatuba/api-sdk to validate
+        required: true
+        default: feat/sdk-inicial
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-compatibility-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compatibility:
+    name: Validate against the public SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout api-lsp
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Checkout public API SDK
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: centralmacatuba/api-sdk
+          ref: ${{ inputs.sdk-ref || 'feat/sdk-inicial' }}
+          path: .tmp/api-sdk
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12.12.1
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            .tmp/api-sdk/pnpm-lock.yaml
+
+      - name: Build and verify the SDK package
+        working-directory: .tmp/api-sdk
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm generate:types
+          git diff --exit-code -- src/generated/schema.d.ts
+          pnpm typecheck
+          pnpm test
+          pnpm build
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Verify the SDK tarball contains its public contract and declarations
+        id: sdk-package
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=("$RUNNER_TEMP"/centralmacatuba-api-*.tgz)
+          if [[ "${#packages[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one SDK package tarball, found ${#packages[@]}."
+            exit 1
+          fi
+          tar -tzf "${packages[0]}" > "$RUNNER_TEMP/sdk-package-files.txt"
+          grep -Eq '^package/openapi/openapi\.json$' "$RUNNER_TEMP/sdk-package-files.txt"
+          grep -Eq '^package/.*\.d\.ts$' "$RUNNER_TEMP/sdk-package-files.txt"
+          echo "tarball=${packages[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Install the SDK into an isolated consumer workspace
+        env:
+          SDK_TARBALL: ${{ steps.sdk-package.outputs.tarball }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/cm-sdk-consumer"
+          npm install --prefix "$RUNNER_TEMP/cm-sdk-consumer" --ignore-scripts "$SDK_TARBALL"
+
+      - name: Install api-lsp dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate api-lsp
+        run: |
+          pnpm typecheck
+          pnpm exec vitest run test/openapi.test.ts test/http-requests.test.ts test/package-metadata.test.ts test/sdk-intelligence.test.ts
+          pnpm build
+          pnpm test:integration
+          pnpm pack --dry-run
+
+      - name: Verify the LSP loads OpenAPI from the installed public SDK
+        env:
+          CONSUMER_WORKSPACE: ${{ runner.temp }}/cm-sdk-consumer
+        run: |
+          node --input-type=module <<'NODE'
+          import { spawn } from "node:child_process";
+          import { pathToFileURL } from "node:url";
+          import path from "node:path";
+
+          const workspace = process.env.CONSUMER_WORKSPACE;
+          const server = spawn(process.execPath, [path.resolve("dist/server.js"), "--stdio"], {
+            cwd: workspace,
+            stdio: ["pipe", "pipe", "pipe"]
+          });
+
+          let stderr = "";
+          server.stderr.setEncoding("utf8");
+          server.stderr.on("data", (chunk) => { stderr += chunk; });
+
+          let buffer = Buffer.alloc(0);
+          const pending = [];
+          const messages = [];
+          server.stdout.on("data", (chunk) => {
+            buffer = Buffer.concat([buffer, chunk]);
+            while (true) {
+              const separator = buffer.indexOf("\r\n\r\n");
+              if (separator < 0) break;
+              const header = buffer.subarray(0, separator).toString("ascii");
+              const length = Number(/Content-Length:\s*(\d+)/i.exec(header)?.[1]);
+              if (!Number.isFinite(length) || buffer.length < separator + 4 + length) break;
+              const body = buffer.subarray(separator + 4, separator + 4 + length).toString("utf8");
+              buffer = buffer.subarray(separator + 4 + length);
+              const message = JSON.parse(body);
+              const index = pending.findIndex((item) => item.match(message));
+              if (index >= 0) {
+                const [item] = pending.splice(index, 1);
+                clearTimeout(item.timer);
+                item.resolve(message);
+              } else messages.push(message);
+            }
+          });
+
+          function send(message) {
+            const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+            server.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+          }
+
+          function waitFor(match, timeout = 10000) {
+            const existing = messages.findIndex(match);
+            if (existing >= 0) return Promise.resolve(messages.splice(existing, 1)[0]);
+            return new Promise((resolve, reject) => {
+              const item = {
+                match, resolve, reject,
+                timer: setTimeout(() => {
+                  const index = pending.indexOf(item);
+                  if (index >= 0) pending.splice(index, 1);
+                  reject(new Error(`Timed out waiting for LSP response. stderr: ${stderr}`));
+                }, timeout)
+              };
+              pending.push(item);
+            });
+          }
+
+          try {
+            send({
+              id: 1,
+              method: "initialize",
+              params: {
+                processId: process.pid,
+                rootUri: pathToFileURL(workspace).toString(),
+                capabilities: {}
+              }
+            });
+            const initialized = await waitFor((message) => message.id === 1);
+            if (initialized.error) throw new Error(JSON.stringify(initialized.error));
+            send({ method: "initialized", params: {} });
+
+            const documentUri = pathToFileURL(path.join(workspace, "sdk-compatibility.http")).toString();
+            send({
+              method: "textDocument/didOpen",
+              params: {
+                textDocument: {
+                  uri: documentUri,
+                  languageId: "http",
+                  version: 1,
+                  text: "GET /__cm_lsp_sdk_compatibility_probe__\n"
+                }
+              }
+            });
+
+            const diagnostics = await waitFor((message) =>
+              message.method === "textDocument/publishDiagnostics" &&
+              message.params?.uri === documentUri &&
+              message.params?.diagnostics?.length > 0
+            );
+            const items = diagnostics.params.diagnostics;
+            if (!items.some((item) => item.message.includes("não existe"))) {
+              throw new Error("The LSP did not report the probe route from the installed SDK OpenAPI contract.");
+            }
+
+            send({ id: 2, method: "shutdown", params: null });
+            await waitFor((message) => message.id === 2);
+            send({ method: "exit" });
+            await new Promise((resolve, reject) => {
+              const timer = setTimeout(() => reject(new Error("LSP process did not exit cleanly.")), 5000);
+              server.once("exit", () => { clearTimeout(timer); resolve(); });
+            });
+            console.log("The LSP successfully loaded the OpenAPI contract from the installed public SDK.");
+          } catch (error) {
+            server.kill();
+            throw error;
+          }
+          NODE
