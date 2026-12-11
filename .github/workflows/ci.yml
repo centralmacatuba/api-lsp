@@ -50,7 +50,7 @@ jobs:
         run: pnpm typecheck
 
       - name: Tests and LSP integration with coverage
-        run: npx --yes c8@10.1.3 --reporter=lcov --reporter=text --all --include='src/**' --exclude='**/*.d.ts' sh -c 'pnpm test && pnpm test:integration'
+        run: npx --yes c8@10.1.3 --extension=.js --extension=.cjs --extension=.mjs --extension=.ts --extension=.tsx --reporter=lcov --reporter=text --all --include='src/**' --exclude='**/*.d.ts' sh -c 'pnpm test && pnpm test:integration'
 
       - name: Upload coverage to Coveralls
         if: matrix.node-version == 22
