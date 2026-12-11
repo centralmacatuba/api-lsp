@@ -48,9 +48,11 @@ jobs:
         if: matrix.node-version == 22
         run: |
           vitest_version="$(node -p 'require("./node_modules/vitest/package.json").version')"
-          npm install --prefix "$RUNNER_TEMP/vitest-coverage" --no-save --package-lock=false "@vitest/coverage-v8@$vitest_version"
+          mkdir -p "$RUNNER_TEMP/vitest-coverage"
+          printf '{"private":true}\\n' > "$RUNNER_TEMP/vitest-coverage/package.json"
+          pnpm --dir "$RUNNER_TEMP/vitest-coverage" add --save-exact "@vitest/coverage-v8@$vitest_version"
           mkdir -p node_modules/@vitest
-          ln -s "$RUNNER_TEMP/vitest-coverage/node_modules/@vitest/coverage-v8" node_modules/@vitest/coverage-v8
+          ln -sfn "$RUNNER_TEMP/vitest-coverage/node_modules/@vitest/coverage-v8" node_modules/@vitest/coverage-v8
 
       - name: Dependency audit
         run: pnpm audit --audit-level=low
