@@ -46,7 +46,7 @@ jobs:
       - name: Install matching Vitest V8 coverage provider
         if: matrix.node-version == 22
         run: |
-          vitest_version="$(node -p "require('./node_modules/vitest/package.json').version")"
+          vitest_version="$(node -p 'require("./node_modules/vitest/package.json").version')"
           npm install --prefix "$RUNNER_TEMP/vitest-coverage" --no-save --package-lock=false "@vitest/coverage-v8@$vitest_version"
           mkdir -p node_modules/@vitest
           ln -s "$RUNNER_TEMP/vitest-coverage/node_modules/@vitest/coverage-v8" node_modules/@vitest/coverage-v8
