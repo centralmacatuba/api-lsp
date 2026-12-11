@@ -62,7 +62,7 @@ jobs:
 
       - name: Unit tests with coverage (Node.js 22)
         if: matrix.node-version == 22
-        run: pnpm test --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/unit --coverage.include='src/**'
+        run: pnpm test --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/unit --coverage.include='src/**' --coverage.reportOnFailure=true
 
       - name: Unit tests
         if: matrix.node-version != 22
@@ -70,14 +70,14 @@ jobs:
 
       - name: LSP stdio integration with coverage (Node.js 22)
         if: matrix.node-version == 22
-        run: pnpm test:integration --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/integration --coverage.include='src/**'
+        run: pnpm test:integration --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage/integration --coverage.include='src/**' --coverage.reportOnFailure=true
 
       - name: LSP stdio integration
         if: matrix.node-version != 22
         run: pnpm test:integration
 
       - name: Upload coverage to Coveralls
-        if: matrix.node-version == 22
+        if: always() && matrix.node-version == 22 && hashFiles('coverage/unit/lcov.info') != ''
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
