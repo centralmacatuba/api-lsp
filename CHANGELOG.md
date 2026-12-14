@@ -1,5 +1,11 @@
 # @centralmacatuba/api-lsp
 
+## 0.1.1
+
+### Patch Changes
+
+- 0decb79: Update vscode-languageserver to v11 and adapt the Node entry-point import (`vscode-languageserver/node`).
+
 ## 0.1.0
 
 ### Minor Changes
