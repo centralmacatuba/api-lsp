@@ -1,6 +1,6 @@
 {
   "name": "@centralmacatuba/api-lsp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Language Server Protocol implementation with static intelligence for the Central Macatuba public API and SDK.",
   "license": "MIT",
   "type": "module",
