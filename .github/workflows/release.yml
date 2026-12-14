@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - principal
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -51,7 +52,7 @@ jobs:
         run: pnpm exec pkg-pr-new publish --previewVersion --commentWithSha --packageManager=pnpm
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/principal' && github.repository == 'centralmacatuba/api-lsp' && vars.NPM_RELEASE_ENABLED == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/principal' && github.repository == 'centralmacatuba/api-lsp' && vars.NPM_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
