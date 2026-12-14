@@ -110,7 +110,7 @@ jobs:
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: pnpm dlx @changesets/cli@3.2.0 version
+          version-script: pnpm dlx @changesets/cli@3.2.0 version
           publish-script: pnpm dlx @changesets/cli@3.2.0 publish
           commit-message: "chore: update package versions"
           pr-title: "chore: update package versions"
