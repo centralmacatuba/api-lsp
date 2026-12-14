@@ -1,7 +1,7 @@
 name: Sync pnpm lockfile
 
 on:
-  # Execução manual somente; não consome Actions automaticamente.
+  # Execução manual; evita consumo automático de Actions.
   workflow_dispatch:
 
 permissions:
@@ -37,7 +37,6 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          package-manager-cache: false
 
       # Cria pnpm-lock.yaml quando ausente e o sincroniza quando necessário.
       - name: Regenerate lockfile
@@ -59,6 +58,7 @@ jobs:
       - name: Build and verify package
         run: |
           pnpm build
+          pnpm test:integration
           pnpm pack --dry-run
 
       - name: Commit and push lockfile when changed
