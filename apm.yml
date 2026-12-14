@@ -12,7 +12,7 @@ dependencies:
       args:
         - --yes
         - --package
-        - "@centralmacatuba/api-lsp@0.1.1"
+        - "@centralmacatuba/api-lsp@0.1.0"
         - centralmacatuba-api-lsp
         - --stdio
       transport: stdio

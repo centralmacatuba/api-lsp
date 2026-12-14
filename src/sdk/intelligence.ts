@@ -31,19 +31,35 @@ function isInside(root: string, candidate: string): boolean {
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-async function findPackageRoot(entryPoint: string, packageName: string): Promise<string | undefined> {
-  let directory = path.dirname(entryPoint);
-  for (let depth = 0; depth < 10; depth += 1) {
+/**
+ * Locate the installed public SDK by walking node_modules directories upward
+ * from the workspace. This reads package metadata only and does not require a
+ * CommonJS export, so import-only packages resolve correctly; it never imports
+ * or executes SDK code.
+ */
+async function findInstalledSdkPackageRoot(workspaceRoot: string): Promise<string | undefined> {
+  let directory = path.resolve(workspaceRoot);
+  while (true) {
+    const candidate = path.join(directory, "node_modules", "@centralmacatuba", "api");
     try {
-      const manifest = JSON.parse(await readFile(path.join(directory, "package.json"), "utf8")) as { name?: unknown };
-      if (manifest.name === packageName) return await realpath(directory);
+      const manifest = JSON.parse(await readFile(path.join(candidate, "package.json"), "utf8")) as { name?: unknown };
+      if (manifest.name === "@centralmacatuba/api") return await realpath(candidate);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      // Keep walking toward the package root when a parent has no manifest.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
     }
     const parent = path.dirname(directory);
-    if (parent === directory) break;
+    if (parent === directory) return undefined;
     directory = parent;
+  }
+}
+
+function findExportedTypes(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  if (typeof value.types === "string") return value.types;
+  for (const nested of Object.values(value)) {
+    const found = findExportedTypes(nested);
+    if (found) return found;
   }
   return undefined;
 }
@@ -199,16 +215,7 @@ function getExpressionContext(index: SdkTypeIndex, text: string, offset: number,
 }
 
 export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Promise<string | undefined> {
-  const requireFromWorkspace = createRequire(path.join(path.resolve(workspaceRoot), "__centralmacatuba_api_lsp__.cjs"));
-  let sdkEntry: string;
-  try {
-    sdkEntry = requireFromWorkspace.resolve("@centralmacatuba/api");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return undefined;
-    throw error;
-  }
-
-  const packageRoot = await findPackageRoot(sdkEntry, "@centralmacatuba/api");
+  const packageRoot = await findInstalledSdkPackageRoot(workspaceRoot);
   if (!packageRoot) return undefined;
   const candidate = path.join(packageRoot, "openapi", "openapi.json");
   let resolved: string;
@@ -227,28 +234,18 @@ export async function resolveInstalledSdkOpenApiPath(workspaceRoot: string): Pro
 }
 
 export async function loadSdkTypeIndex(workspaceRoot: string): Promise<SdkTypeIndex | undefined> {
-  const requireFromWorkspace = createRequire(path.join(path.resolve(workspaceRoot), "__centralmacatuba_api_lsp__.cjs"));
-  let sdkEntry: string;
-  let ts: typeof import("typescript");
-  try {
-    sdkEntry = requireFromWorkspace.resolve("@centralmacatuba/api");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return undefined;
-    throw error;
-  }
+  const packageRoot = await findInstalledSdkPackageRoot(workspaceRoot);
+  if (!packageRoot) return undefined;
   // Never execute a workspace-provided TypeScript package. Use the version
   // bundled with this language server unless an explicit trust model exists.
-  ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
-
-  const packageRoot = await findPackageRoot(sdkEntry, "@centralmacatuba/api");
-  if (!packageRoot) return undefined;
+  const ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
   const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8")) as {
     types?: unknown;
     typings?: unknown;
     exports?: unknown;
   };
   const exportRoot = isRecord(manifest.exports) ? manifest.exports["."] : undefined;
-  const exportedTypes = isRecord(exportRoot) && typeof exportRoot.types === "string" ? exportRoot.types : undefined;
+  const exportedTypes = findExportedTypes(exportRoot);
   const typeEntry = typeof manifest.types === "string" ? manifest.types
     : typeof manifest.typings === "string" ? manifest.typings : exportedTypes;
   if (!typeEntry) return undefined;
@@ -330,8 +327,15 @@ function getSdkPropertyChain(
   let result: TypeScript.PropertyAccessExpression | undefined;
   const visit = (node: TypeScript.Node): void => {
     if (offset < node.getStart(source) || offset > node.getEnd()) return;
+    // Select the access whose member name contains the cursor, so references
+    // for an intermediate namespace (sdk.resources) do not resolve to the
+    // outermost chain (sdk.resources.avisos.verificar).
+    if (ts.isPropertyAccessExpression(node) &&
+        offset >= node.name.getStart(source) && offset <= node.name.getEnd()) {
+      result = node;
+      return;
+    }
     ts.forEachChild(node, visit);
-    if (ts.isPropertyAccessExpression(node)) result = node;
   };
   visit(source);
   return result;

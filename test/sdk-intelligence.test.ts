@@ -238,6 +238,43 @@ unrelated.resources.avisos.verificar();
     await expect(resolveInstalledSdkOpenApiPath(workspace)).resolves.toBeUndefined();
   });
 
+  it("resolves an import-only SDK package without a CommonJS export", async () => {
+    const workspace = await createWorkspace();
+    const packageRoot = path.join(workspace, "node_modules", "@centralmacatuba", "api");
+    await mkdir(path.join(packageRoot, "dist"), { recursive: true });
+    await mkdir(path.join(packageRoot, "openapi"), { recursive: true });
+    await writeFile(path.join(packageRoot, "package.json"), JSON.stringify({
+      name: "@centralmacatuba/api",
+      type: "module",
+      exports: { ".": { import: { types: "./dist/index.d.ts", default: "./dist/index.js" } } }
+    }));
+    await writeFile(path.join(packageRoot, "dist", "index.js"), "export {};");
+    await writeFile(path.join(packageRoot, "dist", "index.d.ts"),
+      "export declare class CentralMacatubaSDK { readonly health: { verificar: () => Promise<unknown> }; }");
+    await writeFile(path.join(packageRoot, "openapi", "openapi.json"),
+      JSON.stringify({ openapi: "3.1.2", paths: {} }));
+
+    await expect(resolveInstalledSdkOpenApiPath(workspace))
+      .resolves.toBe(path.join(packageRoot, "openapi", "openapi.json"));
+    const index = await loadSdkTypeIndex(workspace);
+    expect(index?.members.map((member) => member.name)).toEqual(["health"]);
+  });
+
+  it("finds references for an intermediate namespace member", async () => {
+    const workspace = await createWorkspace();
+    await installSdkFixture(workspace);
+    const index = await loadSdkTypeIndex(workspace);
+    const source = `import { CentralMacatubaSDK } from "@centralmacatuba/api";
+const client = new CentralMacatubaSDK();
+client.resources.avisos.verificar();
+client.resources.tempo.verificar();`;
+    const offset = source.indexOf("resources") + 2;
+    const references = getSdkReferences(index!, source, offset);
+    expect(references).toHaveLength(2);
+    expect(references.map((item) => source.slice(item, item + "resources".length)))
+      .toEqual(["resources", "resources"]);
+  });
+
   it("returns undefined when the public SDK is not installed", async () => {
     const workspace = await createWorkspace();
     await expect(loadSdkTypeIndex(workspace)).resolves.toBeUndefined();

@@ -70,6 +70,20 @@ describe("HTTP request helpers", () => {
       .toEqual(["uf"]);
   });
 
+  it("does not treat separators or comments as a request body", () => {
+    const separated = parseRequestLines("POST /items\nContent-Type: application/json\n\n###\nGET /api/tempo/verificar");
+    expect(separated[0]?.hasBody).toBe(false);
+    const commented = parseRequestLines("POST /items\n\n# sem corpo\n// tambem nao\n### proxima\nGET /api/tempo/verificar");
+    expect(commented[0]?.hasBody).toBe(false);
+    const withBody = parseRequestLines("POST /items\n\n# comentario\n{\"name\": \"x\"}\n###\nGET /api/tempo/verificar");
+    expect(withBody[0]?.hasBody).toBe(true);
+  });
+
+  it("filters path completions by the typed method", () => {
+    expect(completePaths(index, "/api/avisos/", "delete").map((item) => item.method)).toEqual(["delete"]);
+    expect(completePaths(index, "/api/avisos/")).toHaveLength(2);
+  });
+
   it("completes declared query parameters and omits parameters already present", () => {
     expect(completeQueryParameters(index, "GET", "/api/tempo/verificar?c").map((item) => item.name))
       .toEqual(["cidade"]);

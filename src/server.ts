@@ -16,6 +16,7 @@ import {
   ProposedFeatures,
 } from "vscode-languageserver/node.js";
 import { TextDocument } from "vscode-languageserver-textdocument";
+import packageJson from "../package.json" with { type: "json" };
 import {
   loadOpenApiIndex,
   resolveWorkspaceFile,
@@ -155,7 +156,13 @@ async function loadConfiguredContract(): Promise<void> {
   apiIndex = nextApiIndex;
   sdkIndex = nextSdkIndex;
   loadError = nextLoadError;
-  watchContractFile(nextContractPath);
+  // When the default SDK contract is missing, watch its expected location so
+  // installing the SDK triggers a reload without restarting the server. The
+  // watcher attaches to the nearest existing ancestor and moves deeper as
+  // directories are created.
+  watchContractFile(nextContractPath ?? (!openapiPath && workspaceRoot
+    ? path.join(workspaceRoot, "node_modules", "@centralmacatuba", "api", "openapi", "openapi.json")
+    : undefined));
   if (shuttingDown) return;
   for (const document of documents.all()) if (isHttpDocument(document.uri, document.languageId)) validateDocument(document);
 }
@@ -284,7 +291,7 @@ connection.onInitialize((params) => {
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       documentSymbolProvider: true
     },
-    serverInfo: { name: "Central Macatuba API Language Server", version: "0.1.0" }
+    serverInfo: { name: "Central Macatuba API Language Server", version: packageJson.version }
   };
 });
 
@@ -300,7 +307,7 @@ connection.onDidChangeConfiguration(async (change) => {
 });
 
 documents.onDidOpen(({ document }) => validateDocument(document));
-documents.onDidChangeContent(({ document }) => validateDocument(document));
+documents.onDidChangeContent(({ document }) => { validateDocument(document); });
 documents.onDidClose(({ document }) => connection.sendDiagnostics({ uri: document.uri, diagnostics: [] }));
 connection.onShutdown(() => {
   shuttingDown = true;
@@ -332,7 +339,7 @@ connection.onCompletion((params) => {
     const partialMethod = /^\s*([A-Za-z]*)\s+\S*/.exec(line);
     if (partialMethod && params.position.character <= partialMethod[0].length - (line.trimStart().split(/\s+/, 1)[0]?.length ?? 0)) {
       return ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"]
-        .filter((method) => method.startsWith(partialMethod[1]!.toUpperCase()))
+        .filter((method) => method.startsWith((partialMethod[1] ?? "").toUpperCase()))
         .map((method) => ({ label: method, kind: CompletionItemKind.Keyword, insertText: method }));
     }
     return [];
@@ -365,9 +372,44 @@ connection.onCompletion((params) => {
   const variables = new Map<string, string>();
   for (const line of document.getText().split(/\r?\n/)) {
     const match = /^\s*@([A-Za-z_][\w.-]*)\s*=\s*(.*?)\s*$/.exec(line);
-    if (match) variables.set(match[1]!, match[2]!);
+    if (match?.[1] !== undefined && match[2] !== undefined) variables.set(match[1], match[2]);
   }
-  const prefix = request.target.slice(0, originalOffset).replace(/\{\{([A-Za-z_][\w.-]*)\}\}/g, (whole, name: string) => variables.get(name) ?? whole);
+  // Expand variables while remembering how expanded offsets map back to the
+  // original target, so completion edit ranges never overwrite a {{variable}}
+  // that only supplied the origin (for example {{baseUrl}}/api/...).
+  const originalPrefix = request.target.slice(0, originalOffset);
+  const segments: Array<{ expandedStart: number; expandedLength: number; originalStart: number; originalLength: number }> = [];
+  let prefix = "";
+  let cursor = 0;
+  for (const match of originalPrefix.matchAll(/\{\{([A-Za-z_][\w.-]*)\}\}/g)) {
+    const value = match[1] !== undefined ? variables.get(match[1]) : undefined;
+    if (value === undefined || match.index === undefined) continue;
+    if (match.index > cursor) {
+      segments.push({ expandedStart: prefix.length, expandedLength: match.index - cursor, originalStart: cursor, originalLength: match.index - cursor });
+      prefix += originalPrefix.slice(cursor, match.index);
+    }
+    segments.push({ expandedStart: prefix.length, expandedLength: value.length, originalStart: match.index, originalLength: match[0].length });
+    prefix += value;
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < originalPrefix.length) {
+    segments.push({ expandedStart: prefix.length, expandedLength: originalPrefix.length - cursor, originalStart: cursor, originalLength: originalPrefix.length - cursor });
+    prefix += originalPrefix.slice(cursor);
+  }
+  const expandedOffsetToOriginal = (expandedOffset: number): number => {
+    for (const segment of segments) {
+      if (expandedOffset <= segment.expandedStart + segment.expandedLength) {
+        if (segment.expandedLength === segment.originalLength) {
+          return segment.originalStart + Math.max(0, expandedOffset - segment.expandedStart);
+        }
+        // Inside a variable expansion: only its boundaries map cleanly.
+        return expandedOffset <= segment.expandedStart
+          ? segment.originalStart
+          : segment.originalStart + segment.originalLength;
+      }
+    }
+    return originalPrefix.length;
+  };
   if (prefix.includes("?")) {
     return completeQueryParameters(apiIndex, request.method, prefix).map((parameter) => ({
       label: parameter.name,
@@ -385,11 +427,11 @@ connection.onCompletion((params) => {
     try {
       const pathname = new URL(prefix).pathname;
       const pathnameOffset = prefix.indexOf(pathname);
-      replacementStart += Math.max(0, pathnameOffset);
+      replacementStart += expandedOffsetToOriginal(Math.max(0, pathnameOffset));
       routePrefix = pathname;
     } catch { return []; }
   }
-  return completePaths(apiIndex, routePrefix).map((operation) => ({
+  return completePaths(apiIndex, routePrefix, request.method).map((operation) => ({
     label: operation.path,
     kind: CompletionItemKind.Reference,
     detail: operation.method.toUpperCase(),
@@ -484,8 +526,8 @@ connection.onReferences(async (params) => {
         results.push({
           uri,
           range: {
-            start: { line: before.length - 1, character: before[before.length - 1]!.length },
-            end: { line: after.length - 1, character: after[after.length - 1]!.length }
+            start: { line: before.length - 1, character: (before[before.length - 1] ?? "").length },
+            end: { line: after.length - 1, character: (after[after.length - 1] ?? "").length }
           }
         });
       }

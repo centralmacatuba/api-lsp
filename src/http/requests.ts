@@ -52,7 +52,8 @@ export function parseRequestLines(text: string): ParsedRequestLine[] {
     const headers: ParsedHeader[] = [];
     for (let headerLine = line + 1; headerLine < lines.length; headerLine += 1) {
       const headerText = lines[headerLine]!;
-      if (!headerText.trim()) break;
+      if (!headerText.trim() || /^\s*###/.test(headerText)) break;
+      if (/^\s*(?:#|\/\/)/.test(headerText)) continue;
       const header = HEADER_LINE.exec(headerText);
       if (!header) break;
       headers.push({
@@ -67,11 +68,13 @@ export function parseRequestLines(text: string): ParsedRequestLine[] {
     let bodyStarted = false;
     for (let bodyLine = line + 1; bodyLine < lines.length; bodyLine += 1) {
       const bodyText = lines[bodyLine]!;
-      if (REQUEST_LINE.test(bodyText)) break;
+      if (/^\s*###/.test(bodyText) || REQUEST_LINE.test(bodyText)) break;
       if (!bodyStarted) {
         if (!bodyText.trim()) bodyStarted = true;
         continue;
       }
+      // Separators and comments after the blank line are not a request body.
+      if (/^\s*(?:#|\/\/)/.test(bodyText)) continue;
       if (bodyText.trim()) { hasBody = true; break; }
     }
     requests.push({
@@ -140,14 +143,17 @@ export function getPathParameters(operation: ApiOperation, target: string): Map<
   return values;
 }
 
-export function completePaths(index: OpenApiIndex, prefix: string): ApiOperation[] {
+export function completePaths(index: OpenApiIndex, prefix: string, method?: string): ApiOperation[] {
   let normalizedPrefix = prefix;
   try {
     if (/^https?:\/\//i.test(prefix)) normalizedPrefix = new URL(prefix).pathname;
   } catch {
     return [];
   }
-  return index.operations.filter((operation) => operation.path.startsWith(normalizedPrefix));
+  return index.operations.filter((operation) =>
+    operation.path.startsWith(normalizedPrefix) &&
+    (method === undefined || operation.method === method.toLowerCase())
+  );
 }
 
 export function completeQueryParameters(index: OpenApiIndex, method: string, targetPrefix: string): ApiParameter[] {

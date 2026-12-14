@@ -132,6 +132,42 @@ describe("createOpenApiIndex", () => {
     })).toThrow(/duplicate parameter/);
   });
 
+  it("rejects local references that traverse the prototype chain", () => {
+    for (const reference of ["#/components/parameters/constructor", "#/components/__proto__/polluted", "#/constructor/prototype"]) {
+      expect(() => createOpenApiIndex({
+        openapi: "3.1.2",
+        components: { parameters: {} },
+        paths: { "/items": { get: { parameters: [{ $ref: reference }], responses: { "200": { description: "OK" } } } } }
+      })).toThrow(/could not be resolved/);
+    }
+  });
+
+  it("preserves case for query, path and cookie duplicates but not headers", () => {
+    const index = createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: { "/items": { get: {
+        parameters: [
+          { name: "limit", in: "query" },
+          { name: "Limit", in: "query" },
+          { name: "session", in: "cookie" },
+          { name: "Session", in: "cookie" }
+        ],
+        responses: { "200": { description: "OK" } }
+      } } }
+    });
+    expect(index.operations[0]?.parameters).toHaveLength(4);
+    expect(() => createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: { "/items": { get: {
+        parameters: [
+          { name: "X-Client-Id", in: "header" },
+          { name: "x-client-id", in: "header" }
+        ],
+        responses: { "200": { description: "OK" } }
+      } } }
+    })).toThrow(/duplicate parameter/);
+  });
+
   it("resolves encoded local references and referenced path items", () => {
     const index = createOpenApiIndex({
       openapi: "3.1.2",

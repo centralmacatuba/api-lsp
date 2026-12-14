@@ -91,14 +91,14 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - [x] Monitoramento do contrato OpenAPI e recarga automática com revalidação dos documentos abertos.
 - [x] Manter diagnósticos semânticos de incompatibilidade entre chamadas SDK e assinaturas sob responsabilidade do TypeScript Language Server, sem duplicar seu type checker.
 
-### Marco 4 — distribution-integration (adiado)
+### Marco 4 — distribution-integration (em andamento)
 
 - [ ] Cliente/extensão para VS Code e editores compatíveis.
 - [x] Documentação de instalação, configuração, capacidades e limitações do servidor independente.
 - [x] Manifesto APM e skill do pacote preparados nesta etapa; a configuração seleciona explicitamente o executável, inicia STDIO e fixa a versão de servidor prevista para o próximo release.
-- [ ] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável; a integração APM só poderá ser ativada depois da publicação de `@centralmacatuba/api-lsp@0.1.1` prevista no fluxo do PR #1.
+- [ ] Publicação npm da versão 0.1.0 com proveniência, release notes e cadeia de suprimentos verificável (o `package.json` fica em 0.0.0 e o changeset minor do PR #1 produz 0.1.0); a integração APM só poderá ser ativada depois dessa publicação.
 
-A preparação da integração com APM/marketplace faz parte desta etapa e está incluída no PR #2. Sua ativação depende da publicação npm da versão fixada. A extensão para VS Code permanece fora do escopo. A publicação de uma versão estável continua condicionada à revisão e aprovação do PR #1.
+A preparação da integração com APM/marketplace faz parte desta etapa: o manifesto, a skill e o workflow de bundle estão incluídos na branch do PR #1 (via PRs #2 e #3). Sua ativação depende da publicação npm da versão 0.1.0 fixada. A extensão para VS Code permanece fora do escopo. A publicação continua condicionada à revisão e aprovação do PR #1.
 
 ## 7. Segurança e privacidade
 
@@ -116,9 +116,11 @@ A preparação da integração com APM/marketplace faz parte desta etapa e está
 - CI: matriz Node.js 22/24, typecheck, testes, build e verificação do pacote npm.
 - Dependabot: atualizações semanais de dependências npm e GitHub Actions.
 - Sync pnpm lockfile: workflow manual, executado em branch de trabalho, com instalação congelada, auditoria, testes, build, integração LSP e commit apenas quando houver alteração no lockfile.
-- Compatibilidade SDK: workflow automático em pull requests para `principal` e também executável manualmente com `workflow_dispatch`.
+- Compatibilidade SDK: workflow automático em pull requests para `principal` e também executável manualmente com `workflow_dispatch`; instala a SDK pública publicada no npm (`@centralmacatuba/api@^0.1.0`) num consumidor isolado, sem checkout de branch de desenvolvimento da SDK.
+- Release: previews de PR com `pkg.pr.new`; publicação via Changesets em push na `principal` ou execução manual nela, condicionada a `NPM_RELEASE_ENABLED=true`.
+- Bundle APM: workflow manual que gera o bundle Claude plugin a partir de `apm.yml`.
 - Actions fixadas em SHAs completos e permissões mínimas.
-- Não publicar automaticamente o pacote nem fazer commits na branch principal.
+- Não publicar o pacote fora do fluxo do Changesets na `principal` nem fazer commits diretos nela.
 
 ## 9. Critérios de aceitação
 
@@ -134,6 +136,6 @@ A preparação da integração com APM/marketplace faz parte desta etapa e está
 
 A base OpenAPI/HTTP inclui validação estrutural, limite de tamanho, proteção contra symlinks, diagnósticos de query/header/body, quick fixes, variáveis de arquivos HTTP, schemas e exemplos de request/response e recarga automática do contrato. A inteligência SDK usa declarações públicas, TypeScript Compiler API e AST para referências mais precisas.
 
-Os testes foram ampliados para cobrir variáveis HTTP, headers, parâmetros de rota, schemas, referências locais e recarga automática do contrato. A execução CI #90 passou em Node.js 22 e 24, incluindo instalação com lockfile congelado, pnpm audit, typecheck, testes unitários, build, integração LSP por stdio, empacotamento e instalação do tarball em um workspace consumidor isolado. A execução SDK compatibility #6 também passou: compilou e testou a SDK pública, verificou o conteúdo do pacote, instalou a SDK em um consumidor isolado e confirmou que o LSP carrega o contrato OpenAPI distribuído pelo pacote. O preview de PR com pkg.pr.new também passou na execução Release #6. Permanecem adiadas a extensão VS Code e a integração com APM/marketplace.
+Os testes cobrem variáveis HTTP, headers, parâmetros de rota, schemas, referências locais, recarga automática do contrato e as correções das revisões automatizadas (referências `$ref` sem travessia de prototype-chain, parâmetros sensíveis a caixa, resolução da SDK sem export CommonJS, ranges de completion com variáveis, corpo ausente com separadores/comentários e referências de membros intermediários). A CI valida Node.js 22 e 24 com instalação congelada, auditoria, typecheck, testes, build, integração LSP por stdio e instalação do tarball em consumidor isolado; o workflow de compatibilidade instala a SDK pública publicada no npm e confirma que o LSP carrega o contrato distribuído por ela. Permanecem fora do escopo a extensão VS Code e, até a publicação de `@centralmacatuba/api-lsp@0.1.0`, a ativação da integração APM/marketplace.
 
 O PR #1 foi aberto após sincronização com `principal` e validação dos workflows. A publicação de uma versão estável e o merge continuam condicionados à revisão e aprovação explícitas.

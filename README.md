@@ -52,7 +52,7 @@ A implementação é estática: não realiza chamadas a APIs em execução, não
 
 O repositório inclui um manifesto APM e uma skill instalável em `.apm/skills/centralmacatuba-api-lsp/`. O pacote declara o servidor LSP por STDIO e associa arquivos `.http`, `.rest`, TypeScript e JavaScript aos identificadores de linguagem correspondentes.
 
-Instale pelo catálogo `centralmacatuba/agent-marketplace` como `centralmacatuba-api-lsp`. A configuração usa `npx --package @centralmacatuba/api-lsp@0.1.1 centralmacatuba-api-lsp --stdio`: seleciona explicitamente o executável principal, inicia o transporte STDIO e fixa a versão que será produzida pelo changeset patch do PR #1. Essa versão npm precisa estar publicada antes de ativar a integração. O APM escreve a configuração do cliente; não publica nem instala o binário por conta própria. O Node.js 22 ou superior é necessário.
+Instale pelo catálogo `centralmacatuba/agent-marketplace` como `centralmacatuba-api-lsp`. A configuração usa `npx --package @centralmacatuba/api-lsp@0.1.0 centralmacatuba-api-lsp --stdio`: seleciona explicitamente o executável principal, inicia o transporte STDIO e fixa a versão 0.1.0, que será produzida pelo changeset minor do PR #1 (o `package.json` fica em 0.0.0 até o PR de versão do Changesets). Essa versão npm precisa estar publicada antes de ativar a integração. O APM escreve a configuração do cliente; não publica nem instala o binário por conta própria. O Node.js 22 ou superior é necessário.
 
 A integração APM não inclui a extensão VS Code, que permanece fora do escopo desta etapa.
 
@@ -62,11 +62,7 @@ A integração APM não inclui a extensão VS Code, que permanece fora do escopo
 
 O LSP resolve a instalação de `@centralmacatuba/api` no workspace e carrega `openapi/openapi.json` diretamente do pacote público instalado. O contrato é o mesmo arquivo versionado em `centralmacatuba/api-sdk` e incluído na distribuição npm da SDK. O servidor utiliza apenas artefatos distribuídos pelo pacote público da SDK.
 
-A opção `centralMacatuba.apiLsp.openapiPath` é opcional e permite substituir a fonte padrão por um contrato local do workspace:
-
-
-
-Configure `centralMacatuba.apiLsp.openapiPath` com um caminho relativo à raiz do workspace:
+A opção `centralMacatuba.apiLsp.openapiPath` é opcional e permite substituir a fonte padrão por um contrato local do workspace. Configure-a com um caminho relativo à raiz do workspace:
 
 ```json
 {
@@ -112,6 +108,8 @@ Ambos iniciam o mesmo servidor pelo transporte stdio; clientes LSP devem passar 
 
 O workflow `CI` verifica typecheck, testes unitários, build, integração LSP por stdio e conteúdo do pacote npm em Node.js 22 e 24. Executa em pushes na branch `principal` e na branch de desenvolvimento `feat/openapi-lsp-foundation`, pull requests destinados à `principal` e também pode ser iniciado manualmente.
 
+O workflow `SDK compatibility` instala a SDK pública publicada no npm (`@centralmacatuba/api@^0.1.0`) num consumidor isolado e confirma que o LSP carrega o contrato e as declarações distribuídos por ela. O workflow `Release` publica previews de PR com `pkg.pr.new` e, em push na `principal` ou execução manual nela com `NPM_RELEASE_ENABLED=true`, conduz o fluxo do Changesets que produz a versão 0.1.0 no npm e no GitHub Packages.
+
 As GitHub Actions são fixadas em SHAs completos, com permissões mínimas e checkout sem persistência de credenciais.
 
 ### Sincronização do lockfile
@@ -134,7 +132,7 @@ O Dependabot verifica semanalmente atualizações de dependências npm e GitHub 
 
 ## Estado do projeto
 
-A fundação OpenAPI/HTTP e a integração com o contrato distribuído pela SDK pública estão implementadas. O servidor oferece recarga automática do contrato, validação estática de variáveis/headers/corpos, schemas e exemplos em hover e referências SDK baseadas em AST. A extensão para VS Code e a integração com APM/marketplace estão adiadas e não são necessárias para utilizar o servidor LSP por clientes compatíveis.
+A fundação OpenAPI/HTTP e a integração com o contrato distribuído pela SDK pública estão implementadas. O servidor oferece recarga automática do contrato, validação estática de variáveis/headers/corpos, schemas e exemplos em hover e referências SDK baseadas em AST. O manifesto APM, a skill instalável e o workflow de bundle estão incluídos neste repositório; a ativação pelo marketplace depende da publicação de `@centralmacatuba/api-lsp@0.1.0` no npm. A extensão para VS Code permanece fora do escopo e não é necessária para utilizar o servidor LSP por clientes compatíveis.
 
 Consulte [PLAN.md](./PLAN.md) para o plano técnico e o estado das entregas.
 

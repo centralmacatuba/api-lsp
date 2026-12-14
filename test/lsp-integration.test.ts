@@ -197,6 +197,33 @@ describe("LSP stdio integration", () => {
         { name: "GET /items" }
       ]);
 
+      const variableDocumentUri = pathToFileURL(path.join(workspace, "variable.http")).toString();
+      send(child, {
+        method: "textDocument/didOpen",
+        params: {
+          textDocument: {
+            uri: variableDocumentUri,
+            languageId: "http",
+            version: 1,
+            text: "@baseUrl = https://api.example.test\nGET {{baseUrl}}/repl"
+          }
+        }
+      });
+      send(child, {
+        id: 6,
+        method: "textDocument/completion",
+        params: { textDocument: { uri: variableDocumentUri }, position: { line: 1, character: 20 } }
+      });
+      const variableCompletion = await reader.waitFor((message) => message.id === 6);
+      expect(variableCompletion.result).toMatchObject([{
+        label: "/replacement",
+        detail: "GET",
+        textEdit: {
+          range: { start: { line: 1, character: 15 }, end: { line: 1, character: 20 } },
+          newText: "/replacement"
+        }
+      }]);
+
       send(child, { id: 3, method: "shutdown", params: null });
       const shutdown = await reader.waitFor((message) => message.id === 3);
       expect(shutdown.error).toBeUndefined();

@@ -1,6 +1,5 @@
 import { open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { parse } from "yaml";
 
 export const MAX_OPENAPI_FILE_BYTES = 10 * 1024 * 1024;
@@ -81,7 +80,7 @@ function resolveLocalReference(document: unknown, reference: string, context: st
   }
   let current: unknown = document;
   for (const segment of segments) {
-    if (!isRecord(current) || !(segment in current)) {
+    if (!isRecord(current) || !Object.prototype.hasOwnProperty.call(current, segment)) {
       throw new Error(`Component reference '${reference}' in '${context}' could not be resolved.`);
     }
     current = current[segment];
@@ -112,7 +111,7 @@ function parseParameters(value: unknown, context: string, document: unknown): Ap
     }
     if (!["query", "header", "path", "cookie"].includes(resolved.in)) throw new Error(`Parameter '${resolved.name}' in '${context}' has an unsupported location '${resolved.in}'.`);
     if (resolved.in === "header" && !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(resolved.name)) throw new Error(`Header parameter name '${resolved.name}' in '${context}' is not a valid HTTP field name.`);
-    const key = `${resolved.in}:${resolved.name.toLowerCase()}`;
+    const key = `${resolved.in}:${resolved.in === "header" ? resolved.name.toLowerCase() : resolved.name}`;
     if (seen.has(key)) throw new Error(`'${context}.parameters' contains duplicate parameter '${resolved.name}' in '${resolved.in}'.`);
     seen.add(key);
     const schema = isRecord(resolved.schema) ? resolved.schema : undefined;
@@ -229,10 +228,15 @@ function parseResponses(value: unknown, document: unknown, context: string): Api
     return { status, description: response.description, content: parseContent(response.content, document, context) };
   });
 }
+function parameterKey(parameter: ApiParameter): string {
+  // HTTP header names are case-insensitive; query, path and cookie names are not.
+  return `${parameter.location}:${parameter.location === "header" ? parameter.name.toLowerCase() : parameter.name}`;
+}
+
 function mergeParameters(pathParameters: ApiParameter[], operationParameters: ApiParameter[]): ApiParameter[] {
   const merged = new Map<string, ApiParameter>();
-  for (const parameter of pathParameters) merged.set(`${parameter.location}:${parameter.name}`, parameter);
-  for (const parameter of operationParameters) merged.set(`${parameter.location}:${parameter.name}`, parameter);
+  for (const parameter of pathParameters) merged.set(parameterKey(parameter), parameter);
+  for (const parameter of operationParameters) merged.set(parameterKey(parameter), parameter);
   return [...merged.values()];
 }
 
