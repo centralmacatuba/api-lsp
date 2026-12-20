@@ -400,4 +400,51 @@ Accept: application/json
     expect(completeHeaderParameters(operation, "X-CM-", ["X-CM-Client-Id"]).map((item) => item.name))
       .toEqual(["X-CM-Client-Id"]);
   });
+  it("summarizes oneOf response variants such as calendario json and url", () => {
+    const index = createOpenApiIndex({
+      openapi: "3.1.2",
+      paths: {
+        "/api/calendario/gerar": {
+          get: {
+            parameters: [
+              { name: "retorno", in: "query", schema: { type: "string", enum: ["blob", "url"] } }
+            ],
+            responses: {
+              "200": {
+                description: "OK",
+                content: {
+                  "application/json": {
+                    schema: {
+                      oneOf: [
+                        {
+                          type: "object",
+                          required: ["ano", "meses"],
+                          properties: { ano: { type: "integer" }, meses: { type: "object" } }
+                        },
+                        {
+                          type: "object",
+                          required: ["ano", "formato", "url"],
+                          properties: {
+                            ano: { type: "integer" },
+                            formato: { type: "string", enum: ["pdf", "png"] },
+                            url: { type: "string", format: "uri" }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    const operation = findOperation(index, "get", "/api/calendario/gerar")!;
+    expect(operation.parameters[0]?.enumValues).toEqual(["blob", "url"]);
+    const variants = operation.responses[0]?.content[0]?.schema?.variants;
+    expect(variants?.map((variant) => variant.properties.map((property) => property.name)))
+      .toEqual([["ano", "meses"], ["ano", "formato", "url"]]);
+    expect(variants?.[1]?.requiredProperties).toEqual(["ano", "formato", "url"]);
+  });
 });

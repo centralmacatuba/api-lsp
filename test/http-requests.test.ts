@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completePaths, completeQueryParameters, findOperation, getOperationsForPath, getRequestAtPosition, parseRequestLines, requestPath } from "../src/http/requests.js";
+import { completePaths, completeQueryParameters, completeQueryParameterValues, findInvalidQueryParameterValues, findOperation, getOperationsForPath, getRequestAtPosition, parseRequestLines, requestPath } from "../src/http/requests.js";
 import { createOpenApiIndex } from "../src/openapi/index.js";
 
 const index = createOpenApiIndex({
@@ -16,6 +16,21 @@ const index = createOpenApiIndex({
       }
     },
     "/api/jornal/pesquisar": { get: { summary: "Pesquisa o jornal", responses: { "200": { description: "OK" } } } },
+    "/api/calendario/gerar": {
+      get: {
+        summary: "gerar",
+        parameters: [
+          { name: "ano", in: "query", schema: { type: "integer" } },
+          { name: "formato", in: "query", schema: { type: "string", enum: ["json", "pdf", "png"] } },
+          {
+            name: "retorno", in: "query",
+            description: "Somente para formato=pdf ou png: blob devolve o arquivo; url devolve JSON com ano, formato e url.",
+            schema: { type: "string", enum: ["blob", "url"] }
+          }
+        ],
+        responses: { "200": { description: "OK" } }
+      }
+    },
     "/api/avisos/{avisoId}": {
       parameters: [{ name: "avisoId", in: "path", required: true, schema: { type: "string" } }],
       get: { summary: "Consulta um aviso", responses: { "200": { description: "OK" } } },
@@ -82,6 +97,32 @@ describe("HTTP request helpers", () => {
   it("filters path completions by the typed method", () => {
     expect(completePaths(index, "/api/avisos/", "delete").map((item) => item.method)).toEqual(["delete"]);
     expect(completePaths(index, "/api/avisos/")).toHaveLength(2);
+  });
+
+  it("completes enum values for query parameters such as calendario retorno", () => {
+    expect(completeQueryParameterValues(index, "GET", "/api/calendario/gerar?formato=pdf&retorno=")?.values)
+      .toEqual(["blob", "url"]);
+    expect(completeQueryParameterValues(index, "GET", "/api/calendario/gerar?retorno=u")?.values)
+      .toEqual(["url"]);
+    expect(completeQueryParameterValues(index, "GET", "/api/calendario/gerar?formato=p")?.values)
+      .toEqual(["pdf", "png"]);
+    expect(completeQueryParameterValues(index, "GET", "/api/calendario/gerar?ano=202") ).toBeUndefined();
+    expect(completeQueryParameterValues(index, "GET", "/api/calendario/gerar?ret") ).toBeUndefined();
+    const completion = completeQueryParameterValues(index, "GET", "/api/calendario/gerar?retorno=u");
+    expect(completion?.parameter.name).toBe("retorno");
+    expect("/api/calendario/gerar?retorno=u".slice(completion?.valueStart)).toBe("u");
+  });
+
+  it("flags query parameter values outside the declared enum", () => {
+    const operation = findOperation(index, "GET", "/api/calendario/gerar")!;
+    expect(findInvalidQueryParameterValues(operation, "/api/calendario/gerar?formato=pdf&retorno=url"))
+      .toEqual([]);
+    const invalid = findInvalidQueryParameterValues(operation, "/api/calendario/gerar?retorno=arquivo&formato=docx");
+    expect(invalid.map((item) => [item.parameter.name, item.value]))
+      .toEqual([["retorno", "arquivo"], ["formato", "docx"]]);
+    const target = "/api/calendario/gerar?retorno=arquivo";
+    expect(target.slice(invalid[0]!.valueStart, invalid[0]!.valueEnd)).toBe("arquivo");
+    expect(findInvalidQueryParameterValues(operation, "/api/calendario/gerar?retorno=")).toEqual([]);
   });
 
   it("completes declared query parameters and omits parameters already present", () => {
