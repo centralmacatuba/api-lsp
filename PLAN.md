@@ -98,7 +98,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - [x] Manifesto APM e skill do pacote preparados nesta etapa; a configuração seleciona explicitamente o executável, inicia STDIO e fixa a versão de servidor prevista para o próximo release.
 - [x] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável: 0.1.0 publicada em 2026-12-14 via Trusted Publishing e reconciliada no GitHub Packages; versão atual 0.1.1 (vscode-languageserver v11).
 
-A integração com APM/marketplace faz parte desta etapa: o manifesto, a skill e o workflow de bundle estão incluídos neste repositório (via PRs #2 e #3) e fixam a versão publicada 0.1.1. A extensão para VS Code permanece fora do escopo.
+A integração com APM/marketplace faz parte desta etapa: o manifesto, a skill e o workflow de bundle estão incluídos neste repositório (via PRs #2 e #3) e fixam a versão 0.1.2. A extensão para VS Code permanece fora do escopo.
 
 ## 7. Segurança e privacidade
 
@@ -116,7 +116,7 @@ A integração com APM/marketplace faz parte desta etapa: o manifesto, a skill e
 - CI: matriz Node.js 22/24, typecheck, testes, build e verificação do pacote npm.
 - Dependabot: atualizações semanais de dependências npm e GitHub Actions.
 - Sync pnpm lockfile: workflow manual, executado em branch de trabalho, com instalação congelada, auditoria, testes, build, integração LSP e commit apenas quando houver alteração no lockfile.
-- Compatibilidade SDK: workflow automático em pull requests para `principal` e também executável manualmente com `workflow_dispatch`; instala a SDK pública publicada no npm (`@centralmacatuba/api@^0.1.0`) num consumidor isolado, sem checkout de branch de desenvolvimento da SDK.
+- Compatibilidade SDK: workflow automático em pull requests para `principal` e também executável manualmente com `workflow_dispatch`; instala a SDK pública publicada no npm (`@centralmacatuba/api@0.1.1`, versão exata fixada) num consumidor isolado, sem checkout de branch de desenvolvimento da SDK.
 - Release: previews de PR com `pkg.pr.new`; publicação via Changesets em push na `principal` ou execução manual nela, condicionada a `NPM_RELEASE_ENABLED=true`.
 - Bundle APM: workflow manual que gera o bundle Claude plugin a partir de `apm.yml`.
 - Actions fixadas em SHAs completos e permissões mínimas.
