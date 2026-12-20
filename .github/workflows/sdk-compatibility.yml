@@ -9,7 +9,7 @@ on:
       sdk-version:
         description: Published @centralmacatuba/api version range to validate
         required: true
-        default: ^0.1.0
+        default: 0.1.1
         type: string
 
 permissions:
@@ -45,7 +45,7 @@ jobs:
 
       - name: Install the published public SDK into an isolated consumer workspace
         env:
-          SDK_VERSION: ${{ inputs.sdk-version || '^0.1.0' }}
+          SDK_VERSION: ${{ inputs.sdk-version || '0.1.1' }}
         run: |
           mkdir -p "$RUNNER_TEMP/cm-sdk-consumer"
           npm install --prefix "$RUNNER_TEMP/cm-sdk-consumer" --ignore-scripts "@centralmacatuba/api@$SDK_VERSION"
