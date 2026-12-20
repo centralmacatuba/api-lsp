@@ -2,6 +2,8 @@ name: Build and publish APM bundle
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -13,6 +15,7 @@ concurrency:
 jobs:
   bundle:
     name: Build Claude plugin bundle
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
