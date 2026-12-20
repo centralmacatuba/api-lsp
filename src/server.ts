@@ -28,6 +28,8 @@ import { findSdkReferenceOffsets, getSdkCompletions, getSdkHover, getSdkReferenc
 import {
   completePaths,
   completeQueryParameters,
+  completeQueryParameterValues,
+  findInvalidQueryParameterValues,
   completeHeaderParameters,
   findOperation,
   getOperationsForPath,
@@ -95,6 +97,13 @@ function formatSchema(schema: ApiSchemaSummary | undefined): string {
     schema.description,
     fields.length ? `Campos: ${fields.join(", ")}` : undefined,
     schema.enumValues?.length ? `Valores: ${schema.enumValues.map(String).join(", ")}` : undefined,
+    schema.variants?.length
+      ? `Variantes: ${schema.variants.map((variant) =>
+          variant.properties.length
+            ? `{${variant.properties.map((property) => property.name).join(", ")}}`
+            : variant.type ?? "valor"
+        ).join(" | ")}`
+      : undefined,
     schema.example !== undefined ? `Exemplo: ${JSON.stringify(schema.example)}` : undefined
   ].filter(Boolean).join("\n\n");
 }
@@ -230,6 +239,22 @@ function validateDocument(document: TextDocument): void {
           });
         }
 
+        if (!request.target.includes("{{")) {
+          for (const invalid of findInvalidQueryParameterValues(operation, target)) {
+            diagnostics.push({
+              severity: DiagnosticSeverity.Warning,
+              range: {
+                start: { line: request.line, character: request.targetStart + invalid.valueStart },
+                end: { line: request.line, character: request.targetStart + invalid.valueEnd }
+              },
+              message: `O valor '${invalid.value}' não é válido para o parâmetro de query '${invalid.parameter.name}'. Valores permitidos: ${invalid.parameter.enumValues?.join(", ")}.`,
+              source: "centralmacatuba-api-lsp",
+              code: "invalid-query-parameter-value",
+              data: { parameterName: invalid.parameter.name }
+            });
+          }
+        }
+
         const suppliedHeaders = new Set(request.headers.map((header) => header.name.toLowerCase()));
         for (const parameter of operation.parameters) {
           if (parameter.location !== "header" || !parameter.required || suppliedHeaders.has(parameter.name.toLowerCase())) continue;
@@ -284,7 +309,7 @@ connection.onInitialize((params) => {
   return {
     capabilities: {
       textDocumentSync: 2,
-      completionProvider: { triggerCharacters: ["/", "?", "&", "."] },
+      completionProvider: { triggerCharacters: ["/", "?", "&", "=", "."] },
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,
@@ -411,6 +436,20 @@ connection.onCompletion((params) => {
     return originalPrefix.length;
   };
   if (prefix.includes("?")) {
+    const valueCompletion = completeQueryParameterValues(apiIndex, request.method, prefix);
+    if (valueCompletion) {
+      const valueStart = request.targetStart + expandedOffsetToOriginal(valueCompletion.valueStart);
+      return valueCompletion.values.map((value) => ({
+        label: value,
+        kind: CompletionItemKind.EnumMember,
+        detail: `valor de ${valueCompletion.parameter.name}`,
+        documentation: valueCompletion.parameter.description,
+        textEdit: {
+          range: { start: { line: params.position.line, character: valueStart }, end: params.position },
+          newText: value
+        }
+      }));
+    }
     return completeQueryParameters(apiIndex, request.method, prefix).map((parameter) => ({
       label: parameter.name,
       insertText: `${parameter.name}=`,

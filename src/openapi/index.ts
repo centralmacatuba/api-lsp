@@ -27,6 +27,7 @@ export interface ApiSchemaSummary {
   properties: Array<{ name: string; type?: string; description?: string; required: boolean; example?: unknown; enumValues?: unknown[]; properties?: ApiSchemaSummary["properties"] }>;
   example?: unknown;
   enumValues?: unknown[];
+  variants?: ApiSchemaSummary[];
 }
 
 export interface ApiRequestBody {
@@ -169,12 +170,18 @@ function summarizeSchema(value: unknown, document: unknown, context: string, dep
       ...(Array.isArray(property.enum) ? { enumValues: property.enum } : {}),
       ...(nested?.properties.length ? { properties: nested.properties } : {}) };
   });
+  const variantSource = Array.isArray(schemaValue.oneOf) ? schemaValue.oneOf
+    : Array.isArray(schemaValue.anyOf) ? schemaValue.anyOf : undefined;
+  const variants = variantSource
+    ?.map((variant) => summarizeSchema(variant, document, context, depth + 1))
+    .filter((variant): variant is ApiSchemaSummary => variant !== undefined);
   return { ...(typeof schemaValue.type === "string" ? { type: schemaValue.type } : {}),
     ...(typeof schemaValue.format === "string" ? { format: schemaValue.format } : {}),
     ...(typeof schemaValue.description === "string" ? { description: schemaValue.description } : {}),
     requiredProperties: [...required], properties,
     ...(Object.prototype.hasOwnProperty.call(schemaValue, "example") ? { example: schemaValue.example } : {}),
-    ...(Array.isArray(schemaValue.enum) ? { enumValues: schemaValue.enum } : {}) };
+    ...(Array.isArray(schemaValue.enum) ? { enumValues: schemaValue.enum } : {}),
+    ...(variants?.length ? { variants } : {}) };
 }function parseContent(value: unknown, document: unknown, context: string): Array<{ mediaType: string; schema?: ApiSchemaSummary; example?: unknown }> {
   if (!isRecord(value)) return [];
   return Object.entries(value).map(([mediaType, rawMedia]) => {

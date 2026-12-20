@@ -1,5 +1,5 @@
 name: centralmacatuba-api-lsp
-version: 0.1.1
+version: 0.1.2
 description: Static OpenAPI and public SDK language intelligence for HTTP request files and TypeScript or JavaScript workspaces.
 author: Desenvolvedor EE (Dev EE)
 license: MIT
@@ -12,7 +12,7 @@ dependencies:
       args:
         - --yes
         - --package
-        - "@centralmacatuba/api-lsp@0.1.1"
+        - "@centralmacatuba/api-lsp@0.1.2"
         - centralmacatuba-api-lsp
         - --stdio
       transport: stdio

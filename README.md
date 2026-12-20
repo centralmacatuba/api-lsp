@@ -52,7 +52,7 @@ A implementação é estática: não realiza chamadas a APIs em execução, não
 
 O repositório inclui um manifesto APM e uma skill instalável em `.apm/skills/centralmacatuba-api-lsp/`. O pacote declara o servidor LSP por STDIO e associa arquivos `.http`, `.rest`, TypeScript e JavaScript aos identificadores de linguagem correspondentes.
 
-Instale pelo catálogo `centralmacatuba/agent-marketplace` como `centralmacatuba-api-lsp`. A configuração usa `npx --package @centralmacatuba/api-lsp@0.1.1 centralmacatuba-api-lsp --stdio`: seleciona explicitamente o executável principal, inicia o transporte STDIO e fixa a versão 0.1.1, publicada no npm e no GitHub Packages. O APM escreve a configuração do cliente; não publica nem instala o binário por conta própria. O Node.js 22 ou superior é necessário.
+Instale pelo catálogo `centralmacatuba/agent-marketplace` como `centralmacatuba-api-lsp`. A configuração usa `npx --package @centralmacatuba/api-lsp@0.1.2 centralmacatuba-api-lsp --stdio`: seleciona explicitamente o executável principal, inicia o transporte STDIO e fixa a versão 0.1.2. O APM escreve a configuração do cliente; não publica nem instala o binário por conta própria. O Node.js 22 ou superior é necessário.
 
 A integração APM não inclui a extensão VS Code, que permanece fora do escopo desta etapa.
 
@@ -108,7 +108,7 @@ Ambos iniciam o mesmo servidor pelo transporte stdio; clientes LSP devem passar 
 
 O workflow `CI` verifica typecheck, testes unitários, build, integração LSP por stdio e conteúdo do pacote npm em Node.js 22 e 24. Executa em pushes na branch `principal` e na branch de desenvolvimento `feat/openapi-lsp-foundation`, pull requests destinados à `principal` e também pode ser iniciado manualmente.
 
-O workflow `SDK compatibility` instala a SDK pública publicada no npm (`@centralmacatuba/api@^0.1.0`) num consumidor isolado e confirma que o LSP carrega o contrato e as declarações distribuídos por ela. O workflow `Release` publica previews de PR com `pkg.pr.new` e, em push na `principal` ou execução manual nela com `NPM_RELEASE_ENABLED=true`, conduz o fluxo do Changesets que publica novas versões no npm e no GitHub Packages.
+O workflow `SDK compatibility` instala a SDK pública publicada no npm (`@centralmacatuba/api@0.1.1`, versão exata fixada) num consumidor isolado e confirma que o LSP carrega o contrato e as declarações distribuídos por ela. O workflow `Release` publica previews de PR com `pkg.pr.new` e, em push na `principal` ou execução manual nela com `NPM_RELEASE_ENABLED=true`, conduz o fluxo do Changesets que publica novas versões no npm e no GitHub Packages.
 
 As GitHub Actions são fixadas em SHAs completos, com permissões mínimas e checkout sem persistência de credenciais.
 

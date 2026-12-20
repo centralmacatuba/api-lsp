@@ -197,3 +197,82 @@ export function findOperation(index: OpenApiIndex, method: string, target: strin
 export function hasPath(index: OpenApiIndex, target: string): boolean {
   return getOperationsForPath(index, target).length > 0;
 }
+
+export interface QueryParameterValueCompletion {
+  parameter: ApiParameter;
+  values: string[];
+  valueStart: number;
+}
+
+export function completeQueryParameterValues(
+  index: OpenApiIndex,
+  method: string,
+  targetPrefix: string
+): QueryParameterValueCompletion | undefined {
+  const queryStart = targetPrefix.indexOf("?");
+  if (queryStart < 0) return undefined;
+  const operation = getOperationsForPath(index, targetPrefix)
+    .find((candidate) => candidate.method === method.toLowerCase());
+  if (!operation) return undefined;
+  const query = targetPrefix.slice(queryStart + 1).split("#", 1)[0] ?? "";
+  const current = query.split("&").at(-1) ?? "";
+  const equals = current.indexOf("=");
+  if (equals < 0) return undefined;
+  const rawName = current.slice(0, equals);
+  let name = rawName;
+  try { name = decodeURIComponent(rawName); } catch { /* keep raw name */ }
+  const parameter = operation.parameters.find((candidate) =>
+    candidate.location === "query" && candidate.name === name && candidate.enumValues?.length
+  );
+  if (!parameter?.enumValues) return undefined;
+  const valuePrefix = current.slice(equals + 1);
+  let decodedPrefix = valuePrefix;
+  try { decodedPrefix = decodeURIComponent(valuePrefix); } catch { /* keep raw prefix */ }
+  return {
+    parameter,
+    values: parameter.enumValues.filter((value) => value.startsWith(decodedPrefix)),
+    valueStart: targetPrefix.length - valuePrefix.length
+  };
+}
+
+export interface InvalidQueryParameterValue {
+  parameter: ApiParameter;
+  value: string;
+  valueStart: number;
+  valueEnd: number;
+}
+
+export function findInvalidQueryParameterValues(
+  operation: ApiOperation,
+  target: string
+): InvalidQueryParameterValue[] {
+  const queryStart = target.indexOf("?");
+  if (queryStart < 0) return [];
+  const query = target.slice(queryStart + 1).split("#", 1)[0] ?? "";
+  const invalid: InvalidQueryParameterValue[] = [];
+  let offset = queryStart + 1;
+  for (const part of query.split("&")) {
+    const equals = part.indexOf("=");
+    if (equals >= 0) {
+      const rawName = part.slice(0, equals);
+      const rawValue = part.slice(equals + 1);
+      let name = rawName;
+      let value = rawValue;
+      try { name = decodeURIComponent(rawName); } catch { /* keep raw name */ }
+      try { value = decodeURIComponent(rawValue.replace(/\+/g, " ")); } catch { /* keep raw value */ }
+      const parameter = operation.parameters.find((candidate) =>
+        candidate.location === "query" && candidate.name === name && candidate.enumValues?.length
+      );
+      if (parameter?.enumValues && value !== "" && !parameter.enumValues.includes(value)) {
+        invalid.push({
+          parameter,
+          value,
+          valueStart: offset + equals + 1,
+          valueEnd: offset + part.length
+        });
+      }
+    }
+    offset += part.length + 1;
+  }
+  return invalid;
+}
