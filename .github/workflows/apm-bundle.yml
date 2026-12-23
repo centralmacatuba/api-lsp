@@ -87,13 +87,10 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
-          SHORT_SHA="${GITHUB_SHA:0:7}"
-          TAG="apm-bundle-v${VERSION}-${SHORT_SHA}"
-          TITLE="APM bundle v${VERSION} (${SHORT_SHA})"
-          NOTES="$(printf 'APM CLI: 0.39.4\nSource commit: %s\n\nAsset: Claude plugin bundle with the LSP client configuration and skill resources. The archive does not embed or publish the npm LSP runtime; clients still resolve the configured npm package.' "$GITHUB_SHA")"
+          TAG="v${VERSION}"
           mapfile -t assets < <(find "$RUNNER_TEMP/apm-bundles" -maxdepth 1 -type f \( -name '*.zip' -o -name 'SHA256SUMS.txt' \) -print)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${assets[@]}" --clobber
-          else
-            gh release create "$TAG" "${assets[@]}" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release ${TAG} does not exist yet; publish the version release first, then re-run this workflow."
+            exit 1
           fi
+          gh release upload "$TAG" "${assets[@]}" --clobber
