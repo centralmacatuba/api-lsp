@@ -116,6 +116,10 @@ Requer Node.js 22+ e pnpm 12.12.1. Consulte [PLAN.md](./PLAN.md) para o plano t�
 
 Publicado no npm e no GitHub Packages como `@centralmacatuba/api-lsp` (versão atual **0.1.3**), com manifesto APM, skill instalável, `.lsp.json` no padrão Open Plugins e bundle anexado à release da versão.
 
+## Listado em
+
+- [Grok Build Directory](https://grok-build.directory/plugins/central-macatuba---api-lsp)
+
 ## Licença
 
 [MIT](./LICENSE)
