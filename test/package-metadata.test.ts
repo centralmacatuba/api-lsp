@@ -24,6 +24,22 @@ describe("package executables", () => {
     }
   });
 
+  it("keeps .lsp.json (Open Plugins) aligned with apm.yml and the package version", () => {
+    const lsp = JSON.parse(readFileSync(new URL("../.lsp.json", import.meta.url), "utf8")) as Record<string, {
+      command?: string; args?: string[]; transport?: string; extensionToLanguage?: Record<string, string>;
+    }>;
+    const server = lsp["centralmacatuba-api-lsp"];
+    expect(server?.command).toBe("npx");
+    expect(server?.transport).toBe("stdio");
+    expect(server?.args).toContain(`@centralmacatuba/api-lsp@${packageJson.version}`);
+    expect(server?.args).toContain("--stdio");
+    const apm = readFileSync(new URL("../apm.yml", import.meta.url), "utf8");
+    for (const [extension, language] of Object.entries(server?.extensionToLanguage ?? {})) {
+      expect(apm).toContain(`"${extension}": ${language}`);
+    }
+    expect(Object.keys(server?.extensionToLanguage ?? {}).length).toBeGreaterThan(0);
+  });
+
   it("exposes the canonical command and the compatibility alias", () => {
     expect(packageJson.bin).toEqual({
       "centralmacatuba-api-lsp": "./dist/server.js",

@@ -50,6 +50,11 @@ let contractWatcher: FSWatcher | undefined;
 let reloadTimer: NodeJS.Timeout | undefined;
 let loadGeneration = 0;
 let shuttingDown = false;
+let debugEnabled = false;
+
+function debugLog(message: string): void {
+  if (debugEnabled && !shuttingDown) connection.console.info(`[centralmacatuba-api-lsp:debug] ${message}`);
+}
 
 function watchContractFile(filePath: string | undefined): void {
   const previous = contractWatcher;
@@ -70,7 +75,7 @@ function watchContractFile(filePath: string | undefined): void {
       if (watchedDirectory === dirname(filePath) && filename !== null &&
           filename.toString() !== basename(filePath)) return;
       if (reloadTimer) clearTimeout(reloadTimer);
-      reloadTimer = setTimeout(() => { reloadTimer = undefined; void loadConfiguredContract(); }, 180);
+      reloadTimer = setTimeout(() => { reloadTimer = undefined; debugLog("Contract file changed; reloading."); void loadConfiguredContract(); }, 180);
     });
     contractWatcher = watcher;
     watcher.on("error", (error) => {
@@ -110,6 +115,7 @@ function formatSchema(schema: ApiSchemaSummary | undefined): string {
 
 interface ServerSettings {
   openapiPath?: string;
+  debug?: boolean;
 }
 
 function isTypeScriptDocument(uri: string, languageId: string): boolean {
@@ -143,7 +149,7 @@ async function loadConfiguredContract(): Promise<void> {
   } else {
     try {
       nextSdkIndex = await loadSdkTypeIndex(workspaceRoot);
-      if (nextSdkIndex && !shuttingDown && generation === loadGeneration) connection.console.info("Loaded public @centralmacatuba/api TypeScript declarations for SDK completions.");
+      if (nextSdkIndex && !shuttingDown && generation === loadGeneration) { connection.console.info("Loaded public @centralmacatuba/api TypeScript declarations for SDK completions."); debugLog("SDK declaration index ready."); }
     } catch (error) {
       if (!shuttingDown && generation === loadGeneration) connection.console.warn(`Unable to inspect public SDK declarations: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -155,7 +161,7 @@ async function loadConfiguredContract(): Promise<void> {
       if (!contractPath) throw new Error("The public @centralmacatuba/api SDK with openapi/openapi.json was not found. Install/update the SDK or set centralMacatuba.apiLsp.openapiPath to a local contract.");
       nextContractPath = contractPath;
       nextApiIndex = await loadOpenApiIndex(contractPath);
-      if (!shuttingDown && generation === loadGeneration) connection.console.info(`Loaded Central Macatuba OpenAPI ${nextApiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`);
+      if (!shuttingDown && generation === loadGeneration) { connection.console.info(`Loaded Central Macatuba OpenAPI ${nextApiIndex.version} from ${openapiPath ? "configured workspace file" : "public @centralmacatuba/api SDK"}.`); debugLog(`Contract loaded: ${nextApiIndex.operations.length} operation(s), source=${openapiPath ? "configured workspace file" : "installed SDK"}.`); }
     } catch (error) {
       nextLoadError = error instanceof Error ? error.message : String(error);
       if (!shuttingDown && generation === loadGeneration) connection.console.warn(`Unable to load the Central Macatuba OpenAPI contract: ${nextLoadError}`);
@@ -306,6 +312,7 @@ connection.onInitialize((params) => {
   }
   const options = params.initializationOptions as ServerSettings | undefined;
   openapiPath = options?.openapiPath;
+  debugEnabled = options?.debug === true;
   return {
     capabilities: {
       textDocumentSync: 2,
@@ -328,6 +335,7 @@ connection.onDidChangeConfiguration(async (change) => {
   const settings = change.settings as { centralMacatuba?: { apiLsp?: ServerSettings } };
   const apiSettings = settings.centralMacatuba?.apiLsp;
   openapiPath = apiSettings?.openapiPath;
+  debugEnabled = apiSettings?.debug === true;
   await loadConfiguredContract();
 });
 
