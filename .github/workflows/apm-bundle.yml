@@ -101,8 +101,8 @@ jobs:
               echo "::error::Release ${TAG} does not exist yet; publish the version release first, then re-run this workflow."
               exit 1
             fi
-        if [[ "${{ github.event_name }}" == "workflow_run" ]] && gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'centralmacatuba-api-lsp-claude-plugin.zip'; then
-              echo "Bundle already attached to ${TAG}; skipping."
-                exit 0
-        fi
+          if [[ "${{ github.event_name }}" == "workflow_run" ]] && gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'centralmacatuba-api-lsp-claude-plugin.zip'; then
+                echo "Bundle already attached to ${TAG}; skipping."
+                  exit 0
+          fi
           gh release upload "$TAG" "${assets[@]}" --clobber
