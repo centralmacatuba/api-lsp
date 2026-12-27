@@ -14,7 +14,7 @@ Ele complementa as ferramentas de linguagem do editor; não substitui o TypeScri
 
 ### APM / Agent Marketplace
 
-Instale pelo catálogo [`centralmacatuba/agent-marketplace`](https://github.com/centralmacatuba/agent-marketplace) como `centralmacatuba-api-lsp`. O repositório inclui o manifesto APM (`apm.yml`) e uma skill instalável em `.apm/skills/centralmacatuba-api-lsp/`; a configuração gerada usa `npx --yes --package @centralmacatuba/api-lsp@0.1.2 centralmacatuba-api-lsp --stdio`, fixando a versão do runtime. O APM escreve a configuração do cliente; não publica nem instala o binário por conta própria.
+Instale pelo catálogo [`centralmacatuba/agent-marketplace`](https://github.com/centralmacatuba/agent-marketplace) como `centralmacatuba-api-lsp`. O repositório inclui o manifesto APM (`apm.yml`) e uma skill instalável em `.apm/skills/centralmacatuba-api-lsp/`; a configuração gerada usa `npx --yes --package @centralmacatuba/api-lsp@0.1.3 centralmacatuba-api-lsp --stdio`, fixando a versão do runtime. O APM escreve a configuração do cliente; não publica nem instala o binário por conta própria.
 
 ### Open Plugins
 
@@ -25,7 +25,7 @@ O arquivo [`.lsp.json`](./.lsp.json) na raiz segue o padrão [Open Plugins](http
 Qualquer cliente LSP pode iniciar o servidor pelo npm:
 
 ```bash
-npx --yes --package @centralmacatuba/api-lsp@0.1.2 centralmacatuba-api-lsp --stdio
+npx --yes --package @centralmacatuba/api-lsp@0.1.3 centralmacatuba-api-lsp --stdio
 ```
 
 Executáveis publicados: `centralmacatuba-api-lsp` (principal) e `cm-api-lsp` (alias de compatibilidade). Ambos iniciam o mesmo servidor por stdio; clientes devem passar `--stdio`.
@@ -114,7 +114,7 @@ Requer Node.js 22+ e pnpm 12.12.1. Consulte [PLAN.md](./PLAN.md) para o plano t�
 
 ## Estado do projeto
 
-Publicado no npm e no GitHub Packages como `@centralmacatuba/api-lsp` (versão atual **0.1.2**), com manifesto APM, skill instalável, `.lsp.json` no padrão Open Plugins e bundle anexado à release da versão.
+Publicado no npm e no GitHub Packages como `@centralmacatuba/api-lsp` (versão atual **0.1.3**), com manifesto APM, skill instalável, `.lsp.json` no padrão Open Plugins e bundle anexado à release da versão.
 
 ## Licença
 
