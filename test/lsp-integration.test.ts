@@ -125,7 +125,7 @@ describe("LSP stdio integration", () => {
           processId: process.pid,
           rootUri: pathToFileURL(workspace).toString(),
           capabilities: {},
-          initializationOptions: { openapiPath: "openapi.json" }
+          initializationOptions: { openapiPath: "openapi.json", debug: true }
         }
       });
       const initialized = await reader.waitFor((message) => message.id === 1);
@@ -133,6 +133,12 @@ describe("LSP stdio integration", () => {
       expect(initialized.result).toBeDefined();
 
       send(child, { method: "initialized", params: {} });
+      const debugMessage = await reader.waitFor((message) => {
+        if (message.method !== "window/logMessage") return false;
+        const params = message.params as { message?: string };
+        return params.message?.includes("[centralmacatuba-api-lsp:debug] Contract loaded: 1 operation(s)") === true;
+      });
+      expect(debugMessage.params).toBeDefined();
       const documentUri = pathToFileURL(path.join(workspace, "requests.http")).toString();
       send(child, {
         method: "textDocument/didOpen",
