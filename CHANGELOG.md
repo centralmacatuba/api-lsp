@@ -1,5 +1,11 @@
 # @centralmacatuba/api-lsp
 
+## 0.1.3
+
+### Patch Changes
+
+- e07fd4e: Add an opt-in `debug` setting (`initializationOptions.debug` or `centralMacatuba.apiLsp.debug`) that emits sanitized diagnostic logs through the LSP log channel. Disabled by default; no behavior change when off.
+
 ## 0.1.2
 
 ### Patch Changes
