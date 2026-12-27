@@ -3,9 +3,9 @@ name: centralmacatuba-api-lsp
 description: Work with the Central Macatuba - API language server for OpenAPI-aware HTTP files and public TypeScript SDK intelligence.
 ---
 
-# Central Macatuba API Language Server
+# Central Macatuba - API Language Server
 
-The Central Macatuba API LSP provides static editor intelligence from the public OpenAPI contract and public TypeScript declarations supplied by the installed `@centralmacatuba/api` SDK.
+The Central Macatuba - API LSP provides static editor intelligence from the public OpenAPI contract and public TypeScript declarations supplied by the installed `@centralmacatuba/api` SDK.
 
 ## Supported documents
 
