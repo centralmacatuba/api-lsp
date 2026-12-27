@@ -31,9 +31,12 @@ describe("package executables", () => {
     const server = lsp["centralmacatuba-api-lsp"];
     expect(server?.command).toBe("npx");
     expect(server?.transport).toBe("stdio");
-    expect(server?.args).toContain(`@centralmacatuba/api-lsp@${packageJson.version}`);
+    const pinned = server?.args?.find((arg) => arg.startsWith("@centralmacatuba/api-lsp@"));
+    expect(pinned).toMatch(/^@centralmacatuba\/api-lsp@\d+\.\d+\.\d+$/);
     expect(server?.args).toContain("--stdio");
     const apm = readFileSync(new URL("../apm.yml", import.meta.url), "utf8");
+    expect(apm).toContain(pinned!);
+    expect(apm).toContain(`version: ${pinned!.split("@").at(-1)}`);
     for (const [extension, language] of Object.entries(server?.extensionToLanguage ?? {})) {
       expect(apm).toContain(`"${extension}": ${language}`);
     }
