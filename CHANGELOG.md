@@ -1,5 +1,11 @@
 # @centralmacatuba/api-lsp
 
+## 0.1.4
+
+### Patch Changes
+
+- 1f69a65: Atualiza o pin da SDK pública para @centralmacatuba/api@0.1.2 (contrato OpenAPI 1.2.0, formato=2d|3d|360 em mapa/verificar).
+
 ## 0.1.3
 
 ### Patch Changes
