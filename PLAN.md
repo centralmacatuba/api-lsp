@@ -116,7 +116,7 @@ A integração com APM/marketplace faz parte desta etapa: o manifesto, a skill e
 - CI: matriz Node.js 22/24, typecheck, testes, build e verificação do pacote npm.
 - Dependabot: atualizações semanais de dependências npm e GitHub Actions.
 - Sync pnpm lockfile: workflow manual, executado em branch de trabalho, com instalação congelada, auditoria, testes, build, integração LSP e commit apenas quando houver alteração no lockfile.
-- Compatibilidade SDK: workflow automático em pull requests para `principal` e também executável manualmente com `workflow_dispatch`; instala a SDK pública publicada no npm (`@centralmacatuba/api@0.1.1`, versão exata fixada) num consumidor isolado, sem checkout de branch de desenvolvimento da SDK.
+- Compatibilidade SDK: workflow automático em pull requests para `principal` e também executável manualmente com `workflow_dispatch`; instala a SDK pública publicada no npm (`@centralmacatuba/api@0.1.2`, versão exata fixada) num consumidor isolado, sem checkout de branch de desenvolvimento da SDK.
 - Release: previews de PR com `pkg.pr.new`; publicação via Changesets em push na `principal` ou execução manual nela, condicionada a `NPM_RELEASE_ENABLED=true`.
 - Bundle APM: workflow manual que gera o bundle Claude plugin a partir de `apm.yml`.
 - Actions fixadas em SHAs completos e permissões mínimas.

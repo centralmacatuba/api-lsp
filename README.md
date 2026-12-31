@@ -106,7 +106,7 @@ Requer Node.js 22+ e pnpm 12.12.1. Consulte [PLAN.md](./PLAN.md) para o plano t�
 ## Automação e releases
 
 - **CI**: typecheck, testes unitários, build, integração LSP por stdio e conteúdo do pacote npm em Node.js 22 e 24, em pushes na `principal`, pull requests para ela e execução manual.
-- **SDK compatibility**: instala a SDK pública do npm (`@centralmacatuba/api@0.1.1`, versão exata fixada) num consumidor isolado e confirma que o LSP carrega o contrato e as declarações dela.
+- **SDK compatibility**: instala a SDK pública do npm (`@centralmacatuba/api@0.1.2`, versão exata fixada) num consumidor isolado e confirma que o LSP carrega o contrato e as declarações dela.
 - **Release**: previews de PR com `pkg.pr.new` e, em push na `principal` (ou execução manual nela) com `NPM_RELEASE_ENABLED=true`, o fluxo do Changesets publica no npm e no GitHub Packages, com tag `v<versão>`.
 - **Bundle APM**: o workflow **Build and publish APM bundle** (APM CLI fixado em `0.39.4`) gera o bundle Claude plugin a partir de `apm.yml` e anexa `centralmacatuba-api-lsp-claude-plugin.zip` + `SHA256SUMS.txt` à release da versão (`v<versão>`). Roda manualmente e automaticamente quando uma release de versão é publicada. O bundle contém a configuração do cliente, não o executável; o runtime continua no pacote npm.
 - **Sync pnpm lockfile**: workflow manual que atualiza o lockfile em branch de trabalho com validação completa, sem commits diretos na `principal`.
