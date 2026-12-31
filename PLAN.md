@@ -98,7 +98,7 @@ Não manter cópias manuais de catálogos de endpoints, tipos ou métodos quando
 - [x] Manifesto APM e skill do pacote preparados nesta etapa; a configuração seleciona explicitamente o executável, inicia STDIO e fixa a versão de servidor prevista para o próximo release.
 - [x] Publicação npm com proveniência, release notes e cadeia de suprimentos verificável: 0.1.0 publicada em 2026-12-14 via Trusted Publishing e reconciliada no GitHub Packages; versão atual 0.1.1 (vscode-languageserver v11).
 
-A integração com APM/marketplace faz parte desta etapa: o manifesto, a skill e o workflow de bundle estão incluídos neste repositório (via PRs #2 e #3) e fixam a versão 0.1.3. A extensão para VS Code permanece fora do escopo.
+A integração com APM/marketplace faz parte desta etapa: o manifesto, a skill e o workflow de bundle estão incluídos neste repositório (via PRs #2 e #3) e fixam a versão 0.1.4. A extensão para VS Code permanece fora do escopo.
 
 ## 7. Segurança e privacidade
 
