@@ -19,7 +19,7 @@ concurrency:
 jobs:
   preview:
     name: Publish PR preview
-    if: github.event_name == 'pull_request' && github.repository == 'centralmacatuba/api-lsp'
+    if: github.event_name == 'pull_request' && github.repository == 'central-macatuba/api-lsp'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: {}
@@ -52,7 +52,7 @@ jobs:
         run: pnpm exec pkg-pr-new publish --previewVersion --commentWithSha --packageManager=pnpm
 
   release:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/principal' && github.repository == 'centralmacatuba/api-lsp' && vars.NPM_RELEASE_ENABLED == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/principal' && github.repository == 'central-macatuba/api-lsp' && vars.NPM_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
