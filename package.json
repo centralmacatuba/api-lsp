@@ -6,11 +6,11 @@
   "author": "Desenvolvedor EE <desenvolvedor.ee@desenvolvedoree.qzz.io> (https://desenvolvedoree.qzz.io)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/centralmacatuba/api-lsp.git"
+    "url": "git+https://github.com/central-macatuba/api-lsp.git"
   },
-  "homepage": "https://github.com/centralmacatuba/api-lsp#readme",
+  "homepage": "https://github.com/central-macatuba/api-lsp#readme",
   "bugs": {
-    "url": "https://github.com/centralmacatuba/api-lsp/issues"
+    "url": "https://github.com/central-macatuba/api-lsp/issues"
   },
   "keywords": [
     "centralmacatuba",
